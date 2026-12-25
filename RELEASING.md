@@ -11,7 +11,7 @@ Run it by hand to build one right away, or to withdraw one that turned out to be
 If SmartTube changes how its core connects to an app, the core stops building here. Fix `core/` and, only if the app has to change as well, raise `core/contract.txt` and release a new app.
 
 ## Secrets
-Four repository secrets are needed (Settings → Secrets and variables → Actions), the same as for MB Music:
+Four repository secrets are needed (Settings → Secrets and variables → Actions), the same as for MaterialBox:
 
 | Secret | What it is |
 | --- | --- |
@@ -20,7 +20,7 @@ Four repository secrets are needed (Settings → Secrets and variables → Actio
 | `MB_KEY_ALIAS` | The key's name in the keystore |
 | `MB_KEY_PASSWORD` | The key's password |
 
-`Signing secrets` (in Actions) checks that they work and hold the same key as MB Music's.
+`Signing secrets` (in Actions) checks that they work and hold the key of MaterialBox or MB Music.
 
 The app and its cores have to be signed with the same key: the app refuses any other core, and phones refuse any other update.
 

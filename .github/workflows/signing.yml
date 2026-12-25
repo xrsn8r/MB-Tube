@@ -1,6 +1,6 @@
 name: Signing secrets
 
-# Checks that the signing secrets are complete, work together, and hold the same key as MB Music's.
+# Checks that the signing secrets are complete, work together, and hold the key of one of the other MaterialBox apps.
 # Nothing secret is shown: a certificate's fingerprint is part of every released app.
 on:
   workflow_dispatch:
@@ -41,5 +41,5 @@ jobs:
           keytool -list -keystore release.jks -storepass:env STORE_PASSWORD -alias "$KEY_ALIAS" > /dev/null || { echo "::error::MB_KEY_ALIAS isn't in the keystore"; exit 1; }
           "$SIGNER" sign --ks release.jks --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD --out signed.apk "$(ls MaterialBox-Music/*.apk | head -1)" || { echo "::error::Signing failed: MB_KEY_PASSWORD is probably wrong"; exit 1; }
           OURS=$(print signed.apk); rm -f release.jks
-          if [ -n "$OURS" ] && [ "$MUSIC" = "$OURS" ]; then echo "All four secrets work, and it's the same key as MB Music's"
-          else echo "::error::The secrets work, but it's another key than MB Music's"; exit 1; fi
+          if [ -n "$OURS" ] && { [ "$MUSIC" = "$OURS" ] || [ "$BOX" = "$OURS" ]; }; then echo "All four secrets work"
+          else echo "::error::The secrets work, but it isn't the key of MaterialBox or MB Music"; exit 1; fi
