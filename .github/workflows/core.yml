@@ -1,0 +1,136 @@
+name: Core
+
+# Keeps the YouTube core up to date with SmartTube, without a new version of the app. See RELEASING.md.
+on:
+  schedule:
+    - cron: '23 */6 * * *'
+  workflow_dispatch:
+    inputs:
+      withdraw:
+        description: 'Number of a core to take back (leave empty to build a new one)'
+        required: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: core
+  cancel-in-progress: false
+
+env:
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      build: ${{ steps.look.outputs.build }}
+      msc: ${{ steps.look.outputs.msc }}
+      shared: ${{ steps.look.outputs.shared }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0  # to know when this repository's own part last changed
+
+      - name: Has SmartTube's core changed?
+        id: look
+        if: inputs.withdraw == ''
+        run: |
+          MSC=$(git ls-remote https://github.com/yuliskov/MediaServiceCore HEAD | cut -f1)
+          SHARED=$(git ls-remote https://github.com/yuliskov/SharedModules HEAD | cut -f1)
+          [ -n "$MSC" ] && [ -n "$SHARED" ]
+          # What the last published core was made from, including this repository's own part of it.
+          OWN=$(git log -1 --format=%H -- core smarttube-build)
+          echo "msc=$MSC" >> "$GITHUB_OUTPUT"; echo "shared=$SHARED" >> "$GITHUB_OUTPUT"
+          LAST=$(gh release view cores --repo "$GITHUB_REPOSITORY" --json body --jq .body 2>/dev/null | grep '^Made from' || true)
+          if [ "$LAST" = "Made from $MSC $SHARED $OWN" ] && [ "$GITHUB_EVENT_NAME" = schedule ]; then echo "Nothing new"; echo "build=false" >> "$GITHUB_OUTPUT"
+          else echo "build=true" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Withdraw a core
+        if: inputs.withdraw != ''
+        env:
+          NUMBER: ${{ inputs.withdraw }}
+        run: |
+          gh release download cores --repo "$GITHUB_REPOSITORY" --pattern cores.json --dir old
+          python3 scripts/publish-core.py old/cores.json --withdraw "$NUMBER" dist
+          gh release upload cores dist/cores.json --clobber --repo "$GITHUB_REPOSITORY"
+
+  core:
+    needs: look
+    if: needs.look.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      MSC: ${{ needs.look.outputs.msc }}
+      SHARED: ${{ needs.look.outputs.shared }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+          fetch-depth: 0
+
+      - name: Take SmartTube's newest core
+        run: |
+          git -C smarttube/MediaServiceCore fetch -q --depth 1 origin "$MSC" && git -C smarttube/MediaServiceCore checkout -q "$MSC"
+          git -C smarttube/SharedModules fetch -q --depth 1 origin "$SHARED" && git -C smarttube/SharedModules checkout -q "$SHARED"
+          echo "MB_CORE_VERSION=$(date -u +%y%m%d%H)" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install Android SDK platform 37.2
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" "build-tools;36.0.0" > /dev/null
+
+      - uses: gradle/actions/setup-gradle@v5
+
+      - name: Check signing secrets
+        env:
+          KEYSTORE: ${{ secrets.MB_KEYSTORE_BASE64 }}
+        run: |
+          # The app refuses a core that's signed with another key.
+          if [ -z "$KEYSTORE" ]; then echo "::error::Missing release signing secrets. See RELEASING.md."; exit 1; fi
+          echo "$KEYSTORE" | base64 --decode > "$RUNNER_TEMP/release.jks"
+
+      - name: Allow the emulator to use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+
+      - name: Try the core on Android
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: ./gradlew :app:connectedDebugAndroidTest -Pemulator; r=$?; adb logcat -d -s RealCoreTest:I AndroidRuntime:E | tail -60; exit $r
+
+      - name: Build the signed core
+        env:
+          MB_KEYSTORE_PATH: ${{ runner.temp }}/release.jks
+          MB_KEYSTORE_PASSWORD: ${{ secrets.MB_KEYSTORE_PASSWORD }}
+          MB_KEY_ALIAS: ${{ secrets.MB_KEY_ALIAS }}
+          MB_KEY_PASSWORD: ${{ secrets.MB_KEY_PASSWORD }}
+        run: ./gradlew :core:testDebugUnitTest :core:assembleRelease
+
+      - name: Publish it
+        run: |
+          APK=$(ls core/build/outputs/apk/release/*.apk)
+          "$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)" verify --print-certs "$APK" | head -1
+          OWN=$(git log -1 --format=%H -- core smarttube-build)
+          printf 'The newest YouTube cores. MB Tube downloads them by itself; there is nothing to install here.\n\nMade from %s %s %s\n' "$MSC" "$SHARED" "$OWN" > notes.md
+          # A prerelease, so it's never taken for the newest version of the app.
+          gh release view cores > /dev/null 2>&1 || gh release create cores --prerelease --title "YouTube cores" --notes "Being made" --target "$GITHUB_SHA"
+          mkdir -p old
+          # A list that's there but can't be read has to stop this, or the older cores would be forgotten.
+          if gh release view cores --json assets --jq '.assets[].name' | grep -qx cores.json; then gh release download cores --pattern cores.json --dir old; fi
+          python3 scripts/publish-core.py old/cores.json "$APK" dist
+          # The file first and the list last, so the list never names a file that isn't there.
+          gh release upload cores dist/core-*.apk --clobber
+          gh release upload cores dist/cores.json --clobber
+          gh release edit cores --notes-file notes.md
+          # Files the list no longer has.
+          gh release view cores --json assets --jq '.assets[].name' | grep '^core-' | while read -r f; do grep -q "\"$f\"" dist/cores.json || gh release delete-asset cores "$f" --yes; done

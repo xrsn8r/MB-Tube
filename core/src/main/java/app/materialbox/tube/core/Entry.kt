@@ -1,0 +1,107 @@
+package app.materialbox.tube.core
+
+import android.content.Context
+import com.liskovsoft.mediaserviceinterfaces.data.MediaGroup
+import com.liskovsoft.mediaserviceinterfaces.data.MediaItem
+import com.liskovsoft.mediaserviceinterfaces.data.MediaItemFormatInfo
+import com.liskovsoft.sharedutils.prefs.GlobalPreferences
+import com.liskovsoft.youtubeapi.service.YouTubeServiceManager
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.IOException
+import java.util.LinkedHashMap
+import java.util.function.BiFunction
+
+/**
+ * The only class the app knows by name. It takes the name of a call and its arguments as JSON, and gives JSON back:
+ * {"ok": …} or {"error": {"kind", "message"}}. Everything SmartTube might rename stays behind this.
+ * When a call changes so that older apps can't use it, raise contract.txt.
+ */
+class Entry(app: Context, pack: String) : BiFunction<String, String, String> {
+    private val context = PackContext(app, pack, javaClass.classLoader!!)
+    private val youtube by lazy { YouTubeServiceManager.instance() }
+    /** Lists that can go on: SmartTube wants its own object back for the next page. */
+    private val lists = object : LinkedHashMap<String, MediaGroup>() { override fun removeEldestEntry(e: MutableMap.MutableEntry<String, MediaGroup>) = size > 60 }
+    private var given = 0
+
+    init { GlobalPreferences.instance(context) }
+
+    override fun apply(call: String, arguments: String): String = try {
+        JSONObject().put("ok", answer(call, JSONObject(arguments))).toString()
+    } catch (e: Throwable) {
+        if (e is OutOfMemoryError) throw e
+        JSONObject().put("error", JSONObject().put("kind", kindOf(e)).put("message", messageOf(e))).toString()
+    }
+
+    private fun answer(call: String, a: JSONObject): Any = when (call) {
+        // Proof that the pack's code, its settings and the JavaScript engine work together, without the internet.
+        "check" -> JSONObject().put("engine", engine()).put("asset", context.assets.open("nsigsolver/polyfill.js").use { it.available() > 0 })
+        "search" -> groups(youtube.contentService.getSearch(a.getString("text")))
+        "tags" -> JSONArray(youtube.contentService.getSearchTags(a.getString("text")).orEmpty())
+        "home" -> groups(youtube.contentService.home)
+        "more" -> {
+            val list = synchronized(lists) { lists[a.getString("list")] } ?: throw Trouble("gone", "That list isn't kept any more")
+            youtube.contentService.continueGroup(list)?.let(::group) ?: JSONObject().put("items", JSONArray())
+        }
+        "video" -> video(a.getString("id"))
+        "about" -> about(a.getString("id"))
+        "retry" -> { youtube.switchNextClientNow(); true }
+        else -> throw Trouble("unknown", "This core doesn't know \"$call\"")
+    }
+
+    private fun engine(): Boolean = com.eclipsesource.v8.V8.createV8Runtime().let { v8 -> try { v8.executeIntegerScript("[20, 22].reduce((a, b) => a + b)") == 42 } finally { v8.close() } }
+
+    /** Where to play a video from. SmartTube stops at the first answer YouTube gives, which may be one this app can't play yet, so the next ones are asked too. */
+    private fun video(id: String): JSONObject {
+        var info: MediaItemFormatInfo? = null
+        for (attempt in 0 until 5) {
+            if (attempt > 0) youtube.switchNextClientNow()
+            info = youtube.mediaItemService.getFormatInfo(id) ?: continue
+            val play = info.play() ?: continue
+            return JSONObject().put("id", id).put("title", info.title).put("author", info.author).put("channelId", info.channelId).put("description", info.description)
+                .put("live", info.isLive).put("durationMs", info.mediaDurationMs).put("expiresAt", info.streamsExpireTimeMs).put("client", info.clientInfo?.clientName).put("play", play)
+                .put("subtitles", JSONArray(info.subtitles.orEmpty().mapNotNull { s -> s?.baseUrl?.let { JSONObject().put("url", it).put("name", s.name).put("language", s.languageCode).put("mime", s.mimeType) } }))
+        }
+        throw Trouble(if (info?.containsSabrFormats() == true) "sabr" else "unplayable", info?.playabilityReason?.ifBlank { null } ?: "YouTube didn't give anything to play")
+    }
+
+    private fun MediaItemFormatInfo.play(): JSONObject? {
+        fun at(kind: String, url: String?) = url?.takeIf { it.isNotBlank() }?.let { JSONObject().put("kind", kind).put("url", it) }
+        if (isUnplayable) return null
+        if (isLive) return at("hls", hlsManifestUrl) ?: at("dash", dashManifestUrl)
+        if (containsDashFormats()) createMpdStream()?.use { it.readBytes().decodeToString() }?.takeIf { it.isNotBlank() }?.let { return JSONObject().put("kind", "manifest").put("manifest", it) }
+        return at("hls", hlsManifestUrl) ?: at("dash", dashManifestUrl) ?: at("file", createUrlList()?.firstOrNull())
+    }
+
+    private fun about(id: String): JSONObject {
+        val m = youtube.mediaItemService.getMetadata(id) ?: throw Trouble("empty", "YouTube said nothing about this video")
+        return JSONObject().put("title", m.title).put("author", m.author).put("authorImage", m.authorImageUrl).put("channelId", m.channelId).put("description", m.description)
+            .put("views", m.viewCount).put("published", m.publishedDate).put("likes", m.likeCount).put("subscribers", m.subscriberCount).put("next", groups(m.suggestions))
+    }
+
+    private fun groups(all: List<MediaGroup?>?) = JSONArray(all.orEmpty().filterNotNull().filter { !it.isEmpty }.map(::group))
+    private fun group(g: MediaGroup) = JSONObject().put("title", g.title).put("items", JSONArray(g.mediaItems.orEmpty().filterNotNull().mapNotNull(::item))).apply {
+        if (g.nextPageKey != null) put("list", synchronized(lists) { "${++given}".also { lists[it] = g } })
+    }
+    private fun item(i: MediaItem): JSONObject? {
+        if (i.videoId == null && i.channelId == null && i.playlistId == null) return null
+        return JSONObject().put("video", i.videoId).put("channel", i.channelId).put("playlist", i.playlistId).put("title", i.title ?: return null).put("about", i.secondTitle?.toString()).put("author", i.author)
+            .put("image", i.cardImageUrl).put("badge", i.badgeText).put("durationMs", i.durationMs).put("live", i.isLive).put("short", i.isShorts).put("watched", i.percentWatched)
+    }
+}
+
+internal class Trouble(val kind: String, message: String) : Exception(message)
+
+private fun causes(e: Throwable) = generateSequence(e) { it.cause.takeIf { c -> c !== it } }.take(8)
+
+/** "broken" is what counts against a new core: its code failed, not the connection or the video. */
+internal fun kindOf(e: Throwable): String = causes(e).firstNotNullOfOrNull {
+    when (it) {
+        is Trouble -> it.kind
+        is IOException -> "offline"
+        else -> null
+    }
+} ?: "broken"
+
+/** Addresses can hold private keys, so they never leave in a message. */
+internal fun messageOf(e: Throwable) = (causes(e).last().let { it.message ?: it.javaClass.simpleName }).replace(Regex("https?://\\S+"), "…").take(300)

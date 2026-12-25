@@ -1,0 +1,6 @@
+[submodule "smarttube/MediaServiceCore"]
+	path = smarttube/MediaServiceCore
+	url = https://github.com/yuliskov/MediaServiceCore
+[submodule "smarttube/SharedModules"]
+	path = smarttube/SharedModules
+	url = https://github.com/yuliskov/SharedModules
