@@ -20,6 +20,8 @@ Four repository secrets are needed (Settings → Secrets and variables → Actio
 | `MB_KEY_ALIAS` | The key's name in the keystore |
 | `MB_KEY_PASSWORD` | The key's password |
 
+`Signing secrets` (in Actions) checks that they work and hold the same key as MB Music's.
+
 The app and its cores have to be signed with the same key: the app refuses any other core, and phones refuse any other update.
 
 The repository has to be public, because the app reads its releases without signing in.
