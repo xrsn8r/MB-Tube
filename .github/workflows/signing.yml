@@ -30,11 +30,16 @@ jobs:
           cd "$RUNNER_TEMP"
           echo "$KEYSTORE" | base64 --decode > release.jks || { echo "::error::MB_KEYSTORE_BASE64 isn't complete base64 text"; exit 1; }
           keytool -list -keystore release.jks -storepass:env STORE_PASSWORD > /dev/null || { echo "::error::The keystore doesn't open: MB_KEYSTORE_BASE64 or MB_KEYSTORE_PASSWORD is wrong"; exit 1; }
-          keytool -list -keystore release.jks -storepass:env STORE_PASSWORD -alias "$KEY_ALIAS" > /dev/null || { echo "::error::MB_KEY_ALIAS isn't in the keystore"; exit 1; }
-          gh release download --repo xrsn8r/MaterialBox-Music --pattern '*.apk' --output music.apk
           SIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
-          "$SIGNER" sign --ks release.jks --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD --out signed.apk music.apk || { echo "::error::Signing failed: MB_KEY_PASSWORD is probably wrong"; exit 1; }
           print() { "$SIGNER" verify --print-certs "$1" | grep 'certificate SHA-256' | head -1 | sed 's/.*: //'; }
-          MUSIC=$(print music.apk); OURS=$(print signed.apk); rm -f release.jks
+          for app in MaterialBox-Music MaterialBox; do gh release download --repo "xrsn8r/$app" --pattern '*.apk' --dir "$app"; done
+          MUSIC=$(print "$(ls MaterialBox-Music/*.apk | head -1)"); BOX=$(print "$(ls MaterialBox/*.apk | head -1)")
+          HELD=$(keytool -list -v -keystore release.jks -storepass:env STORE_PASSWORD | grep 'SHA256:' | sed 's/.*SHA256: //' | tr -d ':' | tr 'A-F' 'a-f')
+          echo "The keystore has $(wc -l <<< "$HELD") key(s)"
+          if grep -q "$MUSIC" <<< "$HELD"; then echo "MB Music's key is in it"; else echo "MB Music's key is NOT in it"; fi
+          if grep -q "$BOX" <<< "$HELD"; then echo "MaterialBox's key is in it"; else echo "MaterialBox's key is NOT in it"; fi
+          keytool -list -keystore release.jks -storepass:env STORE_PASSWORD -alias "$KEY_ALIAS" > /dev/null || { echo "::error::MB_KEY_ALIAS isn't in the keystore"; exit 1; }
+          "$SIGNER" sign --ks release.jks --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD --out signed.apk "$(ls MaterialBox-Music/*.apk | head -1)" || { echo "::error::Signing failed: MB_KEY_PASSWORD is probably wrong"; exit 1; }
+          OURS=$(print signed.apk); rm -f release.jks
           if [ -n "$OURS" ] && [ "$MUSIC" = "$OURS" ]; then echo "All four secrets work, and it's the same key as MB Music's"
           else echo "::error::The secrets work, but it's another key than MB Music's"; exit 1; fi
