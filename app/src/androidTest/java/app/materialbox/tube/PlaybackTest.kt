@@ -3,7 +3,8 @@ package app.materialbox.tube
 import android.accessibilityservice.AccessibilityService
 import android.app.NotificationManager
 import android.content.ComponentName
-import android.graphics.Bitmap
+import android.content.res.Configuration
+import android.os.ParcelFileDescriptor
 import android.util.Log
 import androidx.lifecycle.Lifecycle
 import androidx.media3.common.C
@@ -66,7 +67,8 @@ class PlaybackTest {
         throw AssertionError("Not in $seconds s: $what. ${main { "$state at ${playing.position}" }}")
     }
     private fun open(id: String) { main { playing.open(Item(id, title = "Clip $id")) }; until("$id plays") { state.playing && !state.loading && playing.position > 700 } }
-    private fun shot(name: String) = runCatching { val dir = app.getExternalFilesDir("shots")!!.apply { mkdirs() }; Thread.sleep(500); File(dir, "$name.png").outputStream().use { on.uiAutomation.takeScreenshot().compress(Bitmap.CompressFormat.PNG, 100, it) } }
+    /** Kept outside the app, which is removed after the tests. */
+    private fun shot(name: String) { Thread.sleep(700); on.uiAutomation.executeShellCommand("screencap -p /data/local/tmp/shot-$name.png").use { p -> ParcelFileDescriptor.AutoCloseInputStream(p).use { it.readBytes() } } }
 
     @Test fun playsAndSkipsWhatIsMarked() {
         open("marked"); assertEquals(1.78f, state.aspect!!, 0.05f); shot("watch")
@@ -75,6 +77,16 @@ class PlaybackTest {
         main { playing.skip() }; until("skipped by hand") { playing.position >= 15_000 }
         main { playing.hurry(true) }; assertEquals(2f, main { playing.player.value!!.playbackParameters.speed }); main { playing.hurry(false) }
         assertEquals(1f, main { playing.player.value!!.playbackParameters.speed })
+    }
+
+    /** Real touches on the real page. */
+    @Test fun movesUnderTheFinger() {
+        open("moved"); val m = app.resources.displayMetrics; val w = m.widthPixels; val h = m.heightPixels
+        fun swipe(x1: Float, y1: Float, x2: Float, y2: Float, ms: Int = 200) { on.uiAutomation.executeShellCommand("input swipe ${(w * x1).toInt()} ${(h * y1).toInt()} ${(w * x2).toInt()} ${(h * y2).toInt()} $ms").use { p -> ParcelFileDescriptor.AutoCloseInputStream(p).use { it.readBytes() } }; Thread.sleep(1_200) }
+        shot("page"); swipe(0.3f, 0.12f, 0.3f, 0.8f); shot("small")
+        assertTrue("It never stopped", state.playing)
+        swipe(0.1f, 0.94f, 0.1f, 0.94f, 40); shot("back"); swipe(0.3f, 0.2f, 0.3f, 0.06f, 100); Thread.sleep(1_500); shot("full")
+        assertTrue("It never stopped", state.playing); assertEquals(Configuration.ORIENTATION_LANDSCAPE, app.resources.configuration.orientation)
     }
 
     @Test fun carriesOnInTheBackground() {
