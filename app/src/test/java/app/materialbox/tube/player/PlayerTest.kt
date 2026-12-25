@@ -1,0 +1,144 @@
+package app.materialbox.tube.player
+
+import android.app.Application
+import android.content.Context
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.unit.dp
+import androidx.media3.common.C
+import androidx.media3.common.Format
+import androidx.media3.common.TrackGroup
+import androidx.media3.common.Tracks
+import androidx.test.core.app.ApplicationProvider
+import app.materialbox.tube.core.Core
+import app.materialbox.tube.core.CoreInfo
+import app.materialbox.tube.data.Chapter
+import app.materialbox.tube.data.Item
+import app.materialbox.tube.data.Leaving
+import app.materialbox.tube.data.Part
+import app.materialbox.tube.data.Prefs
+import app.materialbox.tube.data.Skipping
+import app.materialbox.tube.data.Video
+import app.materialbox.tube.data.YouTube
+import app.materialbox.tube.ui.TubeTheme
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import okhttp3.OkHttpClient
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.util.function.BiFunction
+
+/** The player over the app, moved by touch. YouTube answers with a file that isn't there. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], qualifiers = "w411dp-h891dp-port", application = Application::class)
+class PlayerTest {
+    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+    private val context: Context = ApplicationProvider.getApplicationContext()
+    private val answers = BiFunction { call: String, asked: String ->
+        val id = asked.substringAfter(":\"", "").substringBefore('"')
+        when (call) {
+            "about" -> """{"ok":{"title":"Title $id","author":"Ivy Lane","upNext":{"video":"b","title":"Second"},"next":[{"items":[{"video":"a","title":"First"},{"video":"b","title":"Second"},{"video":"c","title":"Third"}]}],"chapters":[{"title":"Start","startMs":0}]}}"""
+            "video" -> """{"error":{"kind":"unplayable","message":"Not for sale in this test"}}"""
+            else -> """{"error":{"kind":"unknown","message":"older core"}}"""
+        }
+    }
+    private val prefs = Prefs(context)
+    private val playing = Playing(context, YouTube { Core(CoreInfo(1, 1, "", "", ""), answers, Dispatchers.Unconfined) }, OkHttpClient(), prefs, CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate))
+    private var below = 0
+
+    private fun show() {
+        rule.setContent { TubeTheme {
+            Box(Modifier.fillMaxSize().clickable { below++ })
+            if (playing.state.collectAsState().value.item != null) PlayerHost(playing, prefs, 16.dp, null)
+        } }
+        rule.runOnUiThread { playing.open(Item("a", title = "First")) }; settle()
+    }
+    @After fun close() = rule.runOnUiThread { playing.close() }
+    private fun settle() { rule.mainClock.advanceTimeBy(1_500); rule.waitForIdle() }
+    private fun drag(from: Offset, to: Offset, ms: Long = 250) { rule.onRoot().performTouchInput { swipe(Offset(width * from.x, height * from.y), Offset(width * to.x, height * to.y), ms) }; settle() }
+    private fun tap(x: Float, y: Float) { rule.onRoot().performTouchInput { click(Offset(width * x, height * y)) }; settle() }
+    private fun small() = rule.onAllNodesWithContentDescription("Close player").fetchSemanticsNodes().isNotEmpty()
+
+    @Test fun opensAboveItsPageAndSaysWhatIsWrong() {
+        show()
+        rule.onNodeWithText("Not for sale in this test").assertExists(); rule.onNodeWithText("Title a").assertExists(); rule.onNodeWithText("Chapters").assertExists()
+        assertEquals("b", playing.state.value.next?.video)
+        tap(0.5f, 0.95f); assertEquals("The app behind it isn't touched", 0, below)
+    }
+
+    @Test fun swipesSmallAndBackAndAway() {
+        show(); assertFalse(small())
+        drag(Offset(0.2f, 0.06f), Offset(0.2f, 0.8f)); assertTrue(small())
+        tap(0.5f, 0.3f); assertEquals("The app can be used around it", 1, below)
+        val y = 1f - 48f / 891
+        tap(0.1f, y); assertFalse(small())
+        drag(Offset(0.2f, 0.06f), Offset(0.2f, 0.8f)); drag(Offset(0.3f, y), Offset(0.95f, y)); assertNull(playing.state.value.item)
+    }
+
+    @Test fun openingAnotherBringsItUp() {
+        show(); drag(Offset(0.2f, 0.06f), Offset(0.2f, 0.8f)); assertTrue(small())
+        rule.runOnUiThread { playing.open(Item("c", title = "Third")) }; settle(); assertFalse(small())
+        rule.onNodeWithText("Title c").assertExists()
+        // YouTube suggests b; a was just watched, so it isn't suggested again after that.
+        rule.runOnUiThread { playing.next() }; settle(); assertEquals("b", playing.state.value.item?.video); assertNull(playing.state.value.next)
+        rule.runOnUiThread { playing.previous() }; settle(); assertEquals("c", playing.state.value.item?.video)
+    }
+
+    @Test fun swipesUpIntoFullscreenAndDownOutOfIt() {
+        show(); drag(Offset(0.2f, 0.2f), Offset(0.2f, 0.02f), 100)
+        assertEquals(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, rule.activity.requestedOrientation)
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; settle()
+        rule.onNodeWithText("Chapters").assertExists(); assertFalse(small())
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; settle(); assertTrue(small())
+        rule.onNodeWithContentDescription("Close player").performClick(); settle(); assertNull(playing.state.value.item)
+    }
+
+    @Test fun choicesAndPlacesAreKept() {
+        prefs.change { copy(autoplay = false, leaving = Leaving.SOUND, quality = 720, skipping = Skipping.BUTTON, parts = setOf(Part.INTRO), subtitles = "English") }
+        assertEquals(prefs.choices.value, Prefs(context).choices.value)
+        prefs.reached("x", 5_000, 600_000); assertNull("Only just begun", prefs.watched.value["x"])
+        prefs.reached("x", 300_000, 600_000, now = 7); assertEquals(0.5f, Prefs(context).watched.value["x"]!!.part, 0.001f)
+        prefs.reached("x", 595_000, 600_000); assertNull("Finished", Prefs(context).watched.value["x"])
+        repeat(Prefs.KEPT + 5) { prefs.reached("v$it", 60_000, 600_000, now = it.toLong()) }
+        assertEquals(Prefs.KEPT, prefs.watched.value.size); assertNull(prefs.watched.value["v0"]); assertEquals(prefs.watched.value, Prefs(context).watched.value)
+    }
+
+    @Test fun sizesAreNamedLikeOnYouTube() {
+        assertEquals(1080, sizeOf(1920, 1080)); assertEquals("A wide film", 1080, sizeOf(1920, 800)); assertEquals("Upright", 1080, sizeOf(1080, 1920)); assertEquals(480, sizeOf(854, 480)); assertEquals(1080, sizeOf(1440, 1080)); assertNull(sizeOf(0, 0))
+        assertEquals("4K", sizeName(2160)); assertEquals("1.25×", speedName(1.25f)); assertEquals("2×", speedName(2f))
+        assertEquals("Second", chapterAt(listOf(Chapter("First", 0), Chapter("Second", 5_000)), 5_000)?.title); assertNull(chapterAt(emptyList(), 0))
+        assertEquals("Within what Android takes", 2.38f, pipShape(3.5f).toFloat(), 0.01f)
+    }
+
+    @Test fun languagesAreNamedAndFound() {
+        fun group(type: String, language: String) = Tracks.Group(TrackGroup(Format.Builder().setSampleMimeType(type).setLanguage(language).build()), false, intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(false))
+        val video = Video("a", play = Video.Play("file"), subtitles = listOf(Video.Subtitle("", "English (auto-generated)", "en"), Video.Subtitle("", "Deutsch", "de")))
+        val offer = offerOf(Tracks(listOf(group("text/vtt", "English (auto-generated)"), group("text/vtt", "Deutsch"), group("audio/mp4a-latm", "en (dubbed)"), group("audio/mp4a-latm", "ja (original)"))), video)
+        assertEquals(listOf("English (auto-generated)", "Deutsch"), offer.subtitles.map { it.label })
+        assertEquals(listOf("English (dubbed)", "Japanese (original)"), offer.audio.map { it.label }); assertEquals("Japanese (original)", original(offer)?.label)
+        assertEquals("English (auto-generated)", wanted(offer, "English")?.label); assertNull(wanted(offer, "Français")); assertNull(wanted(offer, null))
+    }
+}

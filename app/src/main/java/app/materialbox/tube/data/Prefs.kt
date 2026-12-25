@@ -1,0 +1,83 @@
+package app.materialbox.tube.data
+
+import android.content.Context
+import androidx.core.content.edit
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+
+/** What a playing video does when you leave the app. */
+enum class Leaving(val label: String) { PICTURE("Small window"), SOUND("Sound only"), PAUSE("Pause") }
+
+/** What happens at a part SponsorBlock's users marked. */
+enum class Skipping(val label: String) { AUTO("Skip"), BUTTON("Show a button"), OFF("Off") }
+
+/** The kinds of parts SponsorBlock knows, by its own names. */
+enum class Part(val id: String, val label: String, val skipped: String) {
+    SPONSOR("sponsor", "Sponsors", "the sponsor"),
+    SELF("selfpromo", "Self-promotion", "self-promotion"),
+    REMINDER("interaction", "Subscribe reminders", "a reminder"),
+    INTRO("intro", "Intros", "the intro"),
+    OUTRO("outro", "Endings", "the ending"),
+    PREVIEW("preview", "Previews and recaps", "a preview"),
+    FILLER("filler", "Off-topic parts", "an off-topic part"),
+    TALK("music_offtopic", "Talk in music videos", "talking");
+    companion object { fun of(id: String) = entries.firstOrNull { it.id == id } }
+}
+
+data class Choices(
+    val autoplay: Boolean = true, val leaving: Leaving = Leaving.PICTURE, val quality: Int = 1080, val glow: Boolean = true,
+    val skipping: Skipping = Skipping.AUTO, val parts: Set<Part> = setOf(Part.SPONSOR, Part.SELF, Part.REMINDER),
+    /** The subtitles picked last, by the name YouTube gives them; null is off. */
+    val subtitles: String? = null,
+)
+
+/** How the player behaves, and how far each video was watched. */
+class Prefs(context: Context) {
+    private val kept = context.getSharedPreferences("player", Context.MODE_PRIVATE)
+    private val places = context.getSharedPreferences("places", Context.MODE_PRIVATE)
+
+    private val _choices = MutableStateFlow(read())
+    val choices: StateFlow<Choices> = _choices
+
+    fun change(how: Choices.() -> Choices) {
+        val c = _choices.value.how(); _choices.value = c
+        kept.edit {
+            putBoolean("autoplay", c.autoplay); putString("leaving", c.leaving.name); putInt("quality", c.quality); putBoolean("glow", c.glow)
+            putString("skipping", c.skipping.name); putStringSet("parts", c.parts.map { it.id }.toSet()); putString("subtitles", c.subtitles)
+        }
+    }
+
+    private fun read() = Choices().let { d ->
+        Choices(
+            kept.getBoolean("autoplay", d.autoplay), Leaving.entries.firstOrNull { it.name == kept.getString("leaving", null) } ?: d.leaving, kept.getInt("quality", d.quality), kept.getBoolean("glow", d.glow),
+            Skipping.entries.firstOrNull { it.name == kept.getString("skipping", null) } ?: d.skipping, kept.getStringSet("parts", null)?.mapNotNull(Part::of)?.toSet() ?: d.parts, kept.getString("subtitles", null),
+        )
+    }
+
+    private val _watched = MutableStateFlow(places.all.mapNotNull { (id, v) -> Place.of(v)?.let { id to it } }.toMap())
+    /** Videos that were started and not finished. */
+    val watched: StateFlow<Map<String, Place>> = _watched
+
+    /** The first seconds and the last ones don't count: such a video starts from the beginning. */
+    fun reached(id: String, atMs: Long, lengthMs: Long, now: Long = System.currentTimeMillis()) {
+        if (lengthMs <= 0) return
+        val all = _watched.value
+        if (atMs < 10_000 || atMs > lengthMs - maxOf(lengthMs / 20, 5_000)) {
+            if (id in all) { _watched.value = all - id; places.edit { remove(id) } }
+            return
+        }
+        val place = Place(atMs, lengthMs, now)
+        val old = if (all.size >= KEPT) all.entries.sortedBy { it.value.on }.take(all.size - KEPT + 1).map { it.key }.filter { it != id } else emptyList()
+        _watched.value = all - old.toSet() + (id to place)
+        places.edit { old.forEach(::remove); putString(id, "${place.atMs} ${place.lengthMs} ${place.on}") }
+    }
+
+    data class Place(val atMs: Long, val lengthMs: Long, val on: Long) {
+        val part get() = (atMs.toFloat() / lengthMs).coerceIn(0f, 1f)
+        companion object {
+            fun of(v: Any?): Place? = (v as? String)?.split(' ')?.mapNotNull { it.toLongOrNull() }?.takeIf { it.size == 3 && it[1] > 0 }?.let { Place(it[0], it[1], it[2]) }
+        }
+    }
+
+    internal companion object { const val KEPT = 400 }
+}

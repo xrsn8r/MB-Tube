@@ -6,13 +6,19 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Switch
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.Button
@@ -34,13 +40,19 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.materialbox.tube.BuildConfig
 import app.materialbox.tube.core.CoresState
+import app.materialbox.tube.data.Choices
+import app.materialbox.tube.data.Leaving
+import app.materialbox.tube.data.Part
+import app.materialbox.tube.data.Skipping
+import app.materialbox.tube.player.sizeName
 import app.materialbox.tube.update.UpdateState
 
 @Composable
 fun SettingsScreen(onBack: () -> Unit) {
     val container = LocalAppContainer.current; val context = LocalContext.current
     val cores by container.cores.state.collectAsStateWithLifecycle(); val update by container.updates.state.collectAsStateWithLifecycle()
-    Settings(cores, container.cores.canGoBack, update, onBack, container.cores::check, container.cores::goBack, {
+    val choices by container.prefs.choices.collectAsStateWithLifecycle()
+    Settings(choices, container.prefs::change, cores, container.cores.canGoBack, update, onBack, container.cores::check, container.cores::goBack, {
         // A new process, which is what opens the new core.
         context.startActivity(Intent.makeRestartActivityTask(context.packageManager.getLaunchIntentForPackage(context.packageName)!!.component)); Runtime.getRuntime().exit(0)
     }, { container.updates.check() }, container.updates::install)
@@ -48,9 +60,20 @@ fun SettingsScreen(onBack: () -> Unit) {
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun Settings(c: CoresState, canGoBack: Boolean, update: UpdateState, onBack: () -> Unit, onCheck: () -> Unit, onGoBack: () -> Unit, onRestart: () -> Unit, onCheckApp: () -> Unit, onInstall: (app.materialbox.tube.update.Update) -> Unit) =
+internal fun Settings(choices: Choices, onChange: (Choices.() -> Choices) -> Unit, c: CoresState, canGoBack: Boolean, update: UpdateState, onBack: () -> Unit, onCheck: () -> Unit, onGoBack: () -> Unit, onRestart: () -> Unit, onCheckApp: () -> Unit, onInstall: (app.materialbox.tube.update.Update) -> Unit) =
     Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(bottomPadding())) {
         Row(Modifier.padding(top = 12.dp, start = 4.dp), verticalAlignment = Alignment.CenterVertically) { IconButton(onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }; Text("Settings", style = MaterialTheme.typography.headlineLarge) }
+        Card("Player") {
+            Ask("Largest picture") { listOf(480, 720, 1080, 1440, 2160).forEach { Chip(sizeName(it), choices.quality == it) { onChange { copy(quality = it) } } } }
+            Ask("When you leave the app") { Leaving.entries.forEach { Chip(it.label, choices.leaving == it) { onChange { copy(leaving = it) } } } }
+            Switched("Play the next video", "Starts what's up next when a video ends", choices.autoplay) { onChange { copy(autoplay = it) } }
+            Switched("Glow", "The picture's colours spread around it. Off in Battery Saver.", choices.glow) { onChange { copy(glow = it) } }
+        }
+        Card("SponsorBlock") {
+            Quiet("Parts of videos that viewers have marked, such as sponsors.")
+            Ask("At a marked part") { Skipping.entries.forEach { Chip(it.label, choices.skipping == it) { onChange { copy(skipping = it) } } } }
+            if (choices.skipping != Skipping.OFF) Ask("Which parts") { Part.entries.forEach { Chip(it.label, it in choices.parts) { onChange { copy(parts = if (it in parts) parts - it else parts + it) } } } }
+        }
         Card("YouTube core") {
             Quiet("The part that talks to YouTube, made from SmartTube. It updates by itself, without a new version of the app.")
             c.using?.let { Text("SmartTube from ${it.date}", style = MaterialTheme.typography.titleMedium); Quiet(listOfNotNull("Version ${it.number} (${it.smartTube.take(7)})", if (c.checkedAt > 0) "checked ${DateUtils.getRelativeTimeSpanString(c.checkedAt, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString().lowercase()}" else null).joinToString(" · ")) }
@@ -79,3 +102,15 @@ private fun Card(title: String, content: @Composable ColumnScope.() -> Unit) = C
 
 @Composable
 private fun Quiet(text: String) = Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+@Composable
+private fun Ask(title: String, chips: @Composable () -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(4.dp)) { Text(title, style = MaterialTheme.typography.titleMedium); FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { chips() } }
+
+@Composable
+private fun Chip(label: String, on: Boolean, onClick: () -> Unit) = FilterChip(on, onClick, { Text(label) }, shape = CircleShape)
+
+@Composable
+private fun Switched(title: String, about: String, on: Boolean, onChange: (Boolean) -> Unit) = Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).toggleable(on, role = Role.Switch, onValueChange = onChange).padding(vertical = 4.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+    Column(Modifier.weight(1f)) { Text(title, style = MaterialTheme.typography.titleMedium); Quiet(about) }
+    Switch(on, null)
+}

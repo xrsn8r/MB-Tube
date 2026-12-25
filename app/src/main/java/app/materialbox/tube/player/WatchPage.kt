@@ -1,0 +1,116 @@
+package app.materialbox.tube.player
+
+import android.content.Intent
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ViewList
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import app.materialbox.tube.data.Item
+import app.materialbox.tube.data.Prefs
+import app.materialbox.tube.ui.Edge
+import app.materialbox.tube.ui.Thumbnail
+import app.materialbox.tube.ui.bottomPadding
+import app.materialbox.tube.ui.videoCards
+import app.materialbox.tube.ui.videos
+import coil3.compose.AsyncImage
+
+/** Everything below the player: what the video is, and what to watch after it. */
+@Composable
+internal fun WatchPage(s: PlayState, watched: Map<String, Prefs.Place>, onChapters: () -> Unit, onVideo: (Item) -> Unit, onNext: () -> Unit, onStay: () -> Unit, modifier: Modifier = Modifier) {
+    val list = rememberLazyListState()
+    LaunchedEffect(s.item?.video) { list.scrollToItem(0) }
+    LazyColumn(modifier.fillMaxSize(), list, contentPadding = bottomPadding(), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        if (s.countdown != null && s.next != null) item("ending") { NextCard(s.next, s.countdown, onNext, onStay, Modifier.fillMaxWidth().padding(horizontal = Edge).padding(top = 16.dp)) }
+        item("about") { About(s, onChapters) }
+        val next = videos(s.about?.next.orEmpty())
+        if (next.isNotEmpty()) item("next") { Text("Up next", Modifier.padding(horizontal = Edge), style = MaterialTheme.typography.titleLarge) }
+        videoCards(next, watched, onVideo)
+    }
+}
+
+@Composable
+private fun About(s: PlayState, onChapters: () -> Unit) = Column(Modifier.padding(horizontal = Edge).padding(top = 16.dp), Arrangement.spacedBy(12.dp)) {
+    val a = s.about; val context = LocalContext.current
+    Text(a?.title ?: s.item?.title.orEmpty(), style = MaterialTheme.typography.titleLarge)
+    if (a != null) {
+        Text(listOfNotNull(a.views, a.published, a.likes?.let { "$it likes" }).filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            AsyncImage(a.authorImage, null, Modifier.size(44.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer), contentScale = ContentScale.Crop)
+            Column { Text(a.author.orEmpty(), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis); a.subscribers?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
+        }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Pill(Icons.Rounded.Share, "Share") { context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "https://youtu.be/${s.item?.video}"), null)) }
+        if (a != null && a.chapters.isNotEmpty()) Pill(Icons.AutoMirrored.Rounded.ViewList, "Chapters", onChapters)
+    }
+    if (!a?.description.isNullOrBlank()) {
+        var open by remember(s.item?.video) { mutableStateOf(false) }
+        Text(
+            a.description, Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.surfaceContainerHigh).clickable(onClickLabel = if (open) "Show less" else "Show more") { open = !open }.padding(16.dp).animateContentSize(),
+            MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium, maxLines = if (open) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun Pill(icon: ImageVector, label: String, onClick: () -> Unit) = Surface(onClick, shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+    Row(Modifier.height(40.dp).padding(start = 12.dp, end = 16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Icon(icon, null, Modifier.size(20.dp)); Text(label, style = MaterialTheme.typography.labelLarge) }
+}
+
+/** What comes next, over the fullscreen picture, which keeps playing. */
+@Composable
+internal fun NextOverlay(motion: PlayerMotion, next: List<Item>, watched: Map<String, Prefs.Place>, onVideo: (Item) -> Unit) {
+    val shown = motion.reveal.value
+    Box(Modifier.fillMaxSize().graphicsLayer { alpha = shown }.background(Color.Black.copy(alpha = 0.45f)).pointerInput(Unit) { detectTapGestures { motion.closeOverlay() } }) {
+        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().graphicsLayer { translationY = (1f - shown) * size.height }.background(Color.Black.copy(alpha = 0.6f)).padding(vertical = 20.dp), Arrangement.spacedBy(12.dp)) {
+            Text("Up next", Modifier.padding(horizontal = 32.dp), Color.White, style = MaterialTheme.typography.titleLarge)
+            LazyRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 32.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                items(next, { it.video!! }) { v ->
+                    Column(Modifier.width(220.dp).clip(MaterialTheme.shapes.large).clickable { onVideo(v) }, Arrangement.spacedBy(6.dp)) {
+                        Thumbnail(v, watched[v.video]?.part)
+                        Text(v.title, Modifier.padding(horizontal = 4.dp).padding(bottom = 4.dp), Color.White, style = MaterialTheme.typography.titleSmall, maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        }
+    }
+}

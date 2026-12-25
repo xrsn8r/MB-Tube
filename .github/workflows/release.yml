@@ -181,7 +181,7 @@ jobs:
           arch: x86_64
           target: google_apis
           disable-animations: true
-          script: ./gradlew :app:connectedDebugAndroidTest -Pemulator; r=$?; adb logcat -d -s RealCoreTest:I AndroidRuntime:E | tail -60; exit $r
+          script: ./gradlew :app:connectedDebugAndroidTest -Pemulator; r=$?; adb logcat -d -s RealCoreTest:I PlaybackTest:I AndroidRuntime:E | tail -60; exit $r
 
   publish:
     needs: [prepare, tests, android, emulator]

@@ -1,6 +1,11 @@
 # MB Tube
 
-YouTube for Android in the MaterialBox style. It's early: for now it searches, plays videos and keeps its core up to date.
+YouTube for Android in the MaterialBox style. It's early: signing in, subscriptions and downloads aren't there yet.
+
+- **Player:** swipe down for a small player, up for fullscreen, sideways to seek. Double tap jumps 10 seconds, holding plays at double speed, and the sides of a fullscreen video change brightness and volume.
+- **Outside the app:** a small window or just the sound, with controls in the notification.
+- **SponsorBlock:** skips the parts you choose, or offers a button.
+- **Also:** chapters, subtitles, other spoken languages, quality, speed, what's up next, and carrying on where you left off.
 
 ## The core updates by itself
 The part that talks to YouTube is [SmartTube](https://github.com/yuliskov/SmartTube)'s, used as it is. It isn't built into the app but comes as a small package of its own, so when SmartTube changes something, only that package has to be replaced:
@@ -16,9 +21,11 @@ An app update is still needed when the player itself has to change, or when Smar
 - `core/`: the package. `Entry.kt` is the only thing the app calls, with JSON in and out, so the two share no code.
 - `smarttube/`: SmartTube's own code, as submodules. Nothing in it is changed.
 - `smarttube-build/`: how it's built here.
-- `app/`: the app. `core/CoreStore.kt` decides which core to use.
+- `app/`: the app. `core/CoreStore.kt` decides which core to use, `player/Playing.kt` is the one player, and `player/PlayerHost.kt` shows it over the app.
 
 Clone with `git clone --recurse-submodules`. How to release: [RELEASING.md](RELEASING.md).
+
+`PlaybackTest` plays a made-up clip on a real Android, since YouTube turns GitHub's computers away.
 
 ## Credits
 See [NOTICE.md](NOTICE.md). MB Tube isn't connected to YouTube or Google.

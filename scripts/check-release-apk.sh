@@ -14,10 +14,8 @@ for route in HomeRoute SettingsRoute; do
   if [ -n "$short" ] && grep -qE "[[:space:]]${short//./\\.} .*INSTANCE" <<< "$DEX" && grep -qE "[[:space:]]${short//./\\.} .*serializer\(\)" <<< "$DEX"; then echo "route kept: $route"
   else echo "::error::R8 removed parts of $route; the app would crash at launch"; status=1; fi
 done
-if grep -qE "app\.materialbox\.tube\.ui\.WatchRoute\\\$Companion .*serializer\(\)" <<< "$DEX"; then echo "route kept: WatchRoute"
-else echo "::error::R8 removed parts of WatchRoute; the app would crash at launch"; status=1; fi
 # Android creates these by the name in the manifest.
-for cls in TubeApp MainActivity update.InstallResult; do
+for cls in TubeApp MainActivity update.InstallResult player.PlaybackService; do
   if grep -qE "^C .*app\.materialbox\.tube\.${cls//./\\.}$" <<< "$DEX"; then echo "class kept: $cls"
   else echo "::error::R8 removed or renamed $cls"; status=1; fi
 done

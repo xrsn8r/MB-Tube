@@ -25,11 +25,20 @@ data class Group(val title: String? = null, val items: List<Item> = emptyList(),
 data class About(
     val title: String? = null, val author: String? = null, val authorImage: String? = null, val description: String? = null,
     val views: String? = null, val published: String? = null, val likes: String? = null, val subscribers: String? = null, val next: List<Group> = emptyList(),
+    val upNext: Item? = null, val chapters: List<Chapter> = emptyList(),
 )
 
 @Serializable
-data class Video(val id: String, val title: String? = null, val author: String? = null, val live: Boolean = false, val durationMs: Long = 0, val expiresAt: Long = 0, val play: Play) {
+data class Chapter(val title: String, val startMs: Long, val image: String? = null)
+
+/** Part of a video that SponsorBlock's users marked; [kind] is one of [Part]'s ids. */
+@Serializable
+data class Segment(val startMs: Long, val endMs: Long, val kind: String)
+
+@Serializable
+data class Video(val id: String, val title: String? = null, val author: String? = null, val live: Boolean = false, val durationMs: Long = 0, val expiresAt: Long = 0, val play: Play, val subtitles: List<Subtitle> = emptyList()) {
     /** "manifest" comes as text in [manifest]; "hls", "dash" and "file" are at [url]. */
+    @Serializable data class Subtitle(val url: String, val name: String? = null, val language: String? = null, val mime: String? = null)
     @Serializable data class Play(val kind: String, val url: String? = null, val manifest: String? = null)
 }
 
@@ -40,6 +49,8 @@ class YouTube(private val core: suspend () -> Core) {
     suspend fun more(list: String): Group = ask("more", Group.serializer(), "list" to JsonPrimitive(list))
     suspend fun video(id: String): Video = ask("video", Video.serializer(), "id" to JsonPrimitive(id))
     suspend fun about(id: String): About = ask("about", About.serializer(), "id" to JsonPrimitive(id))
+
+    suspend fun segments(id: String): List<Segment> = ask("segments", ListSerializer(Segment.serializer()), "id" to JsonPrimitive(id))
 
     private suspend fun <T> ask(call: String, form: DeserializationStrategy<T>, vararg arguments: Pair<String, JsonElement>): T {
         val answer = core().call(call, *arguments)

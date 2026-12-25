@@ -1,8 +1,11 @@
 package app.materialbox.tube
 
 import android.app.Application
+import app.materialbox.tube.core.Core
 import app.materialbox.tube.core.Cores
+import app.materialbox.tube.data.Prefs
 import app.materialbox.tube.data.YouTube
+import app.materialbox.tube.player.Playing
 import app.materialbox.tube.update.Updates
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
@@ -25,7 +28,11 @@ class AppContainer(app: Application) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val http = OkHttpClient()
     val cores = Cores(app, http, scope)
-    val youtube = YouTube { cores.core() }
+    /** Tests on a phone put their own answers here. */
+    internal var core: suspend () -> Core = { cores.core() }
+    val youtube = YouTube { core() }
+    val prefs = Prefs(app)
+    val playing = Playing(app, youtube, http, prefs, scope)
     val updates = Updates(app, http, scope)
 }
 

@@ -1,0 +1,321 @@
+@file:androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
+
+package app.materialbox.tube.player
+
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
+import androidx.core.net.toUri
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.ForwardingSimpleBasePlayer
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.Tracks
+import androidx.media3.common.VideoSize
+import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.dash.DashMediaSource
+import androidx.media3.exoplayer.dash.manifest.DashManifestParser
+import androidx.media3.exoplayer.hls.HlsMediaSource
+import androidx.media3.exoplayer.source.MediaSource
+import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import androidx.media3.session.MediaSession
+import app.materialbox.tube.MainActivity
+import app.materialbox.tube.attempt
+import app.materialbox.tube.core.CoreTrouble
+import app.materialbox.tube.data.About
+import app.materialbox.tube.data.Item
+import app.materialbox.tube.data.Part
+import app.materialbox.tube.data.Prefs
+import app.materialbox.tube.data.Segment
+import app.materialbox.tube.data.Skipping
+import app.materialbox.tube.data.Video
+import app.materialbox.tube.data.YouTube
+import app.materialbox.tube.data.trouble
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import okhttp3.OkHttpClient
+
+/** The open video. No [item] means that nothing is open. */
+data class PlayState(
+    val item: Item? = null, val video: Video? = null, val about: About? = null,
+    /** Playing, or about to once there's enough of it. */
+    val playing: Boolean = false, val loading: Boolean = false, val ended: Boolean = false, val lengthMs: Long = 0, val aspect: Float? = null,
+    val speed: Float = 1f, val trouble: String? = null,
+    val segments: List<Segment> = emptyList(), /** The marked part that's playing and can be skipped. */ val segment: Segment? = null,
+    val offer: Offer = Offer(), /** The size picked for this video. */ val size: Int? = null,
+    val next: Item? = null, /** Seconds until [next] starts. */ val countdown: Int? = null,
+) {
+    val live get() = video?.live ?: item?.live ?: false
+}
+
+/** The one player of the app. It outlives the pages and the window: the notification and headphones use it too. */
+class Playing(private val app: Context, private val youtube: YouTube, http: OkHttpClient, private val prefs: Prefs, private val scope: CoroutineScope) {
+    private val from = DefaultDataSource.Factory(app, OkHttpDataSource.Factory(http))
+    private val _state = MutableStateFlow(PlayState())
+    val state: StateFlow<PlayState> = _state
+    private val _at = MutableStateFlow(0L)
+    /** Where it is, twice a second. */
+    val at: StateFlow<Long> = _at
+    private val _notices = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    /** Short things to tell on the picture. */
+    val notices: SharedFlow<String> = _notices.asSharedFlow()
+    private val _player = MutableStateFlow<ExoPlayer?>(null)
+    val player: StateFlow<ExoPlayer?> = _player
+    /** Goes up each time someone opens a video, to bring the player up. */
+    var opened by mutableIntStateOf(0); private set
+    var session: MediaSession? = null; private set
+
+    /** The window can show what comes next and count down to it. Otherwise the next one starts right away. */
+    var canAsk = false
+    /** The app is on screen, or the small window is. */
+    var seen = true
+        set(on) { if (field != on) { field = on; showPicture(on) } }
+
+    private val history = ArrayDeque<Item>()
+    private var opening: Job? = null; private var loading: Job? = null; private var ticking: Job? = null; private var counting: Job? = null
+    /** Asking YouTube where to play it from. */
+    private var asking = false
+    private var retried = false; private var chosen = false; private var hurried = false; private var savedAt = 0L
+    private val skipped = HashSet<Segment>()
+
+    val position: Long get() = if (asking) _at.value else _player.value?.currentPosition ?: 0
+
+    fun open(item: Item) {
+        opened++
+        if (item.video == null || item.video == _state.value.item?.video) return
+        start(item)
+    }
+
+    /** [back] goes to the one before, which then isn't counted as watched. */
+    private fun start(item: Item, back: Boolean = false) {
+        val id = item.video ?: return
+        save()
+        if (!back) _state.value.item?.let { history.addLast(it); if (history.size > 50) history.removeFirst() }
+        opening?.cancel(); counting?.cancel(); skipped.clear(); retried = false
+        val from = prefs.watched.value[id]?.atMs ?: 0
+        // The old video stops but stays loaded, so the notification lasts until the new one is there.
+        _player.value?.stop()
+        _state.value = PlayState(item, speed = _state.value.speed, loading = true, playing = true)
+        prepare(); load(from)
+        opening = scope.launch {
+            launch { attempt { youtube.about(id) }.onSuccess { a -> _state.update { it.copy(about = a, next = nextOf(a)) }; if (_state.value.ended) ended() } }
+            launch { if (prefs.choices.value.skipping != Skipping.OFF) attempt { youtube.segments(id) }.onSuccess { s -> _state.update { it.copy(segments = s) } } }
+        }
+    }
+
+    /** YouTube's own next one, unless it was already played: then the first suggestion that wasn't. */
+    private fun nextOf(a: About): Item? {
+        val seen = history.mapTo(HashSet()) { it.video } + _state.value.item?.video
+        return (listOfNotNull(a.upNext) + a.next.flatMap { it.items }).firstOrNull { it.video != null && it.video !in seen && !it.live && !it.short }
+    }
+
+    private fun load(at: Long) {
+        val item = _state.value.item ?: return
+        loading?.cancel(); asking = true; chosen = false; _at.value = at
+        _state.update { it.copy(loading = true, trouble = null, ended = false, countdown = null) }
+        loading = scope.launch {
+            attempt { youtube.video(item.video!!).let { it to source(it, item, this@Playing.from) } }.fold({ (video, source) ->
+                val player = _player.value ?: return@fold
+                asking = false
+                _state.update { it.copy(video = video) }
+                player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().clearOverrides().upTo(prefs.choices.value.quality).setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
+                if (video.live) player.setMediaSource(source) else player.setMediaSource(source, at)
+                player.prepare(); if (_state.value.playing) player.play()
+            }, { e -> asking = false; _state.update { it.copy(loading = false, playing = false, trouble = trouble(e)) } })
+        }
+    }
+
+    fun again() { retried = false; _state.update { it.copy(playing = true) }; load(position) }
+
+    fun play() {
+        val s = _state.value; counting?.cancel(); _state.update { it.copy(countdown = null) }
+        when { asking -> _state.update { it.copy(playing = true) }; s.trouble != null -> again(); else -> _player.value?.run { if (playbackState == Player.STATE_ENDED) seekTo(0); play() } }
+    }
+    fun pause() { if (asking) _state.update { it.copy(playing = false) }; _player.value?.pause() }
+    fun toggle() = if (_state.value.playing) pause() else play()
+    fun seekTo(ms: Long) {
+        val length = _state.value.lengthMs
+        counting?.cancel(); _state.update { it.copy(countdown = null) }
+        (if (length > 0) ms.coerceIn(0, length) else ms.coerceAtLeast(0)).let { _at.value = it; if (!asking) _player.value?.seekTo(it) }
+    }
+    fun seekBy(ms: Long) = seekTo(position + ms)
+
+    fun next() { _state.value.next?.let(::start) }
+    val hasPrevious get() = history.isNotEmpty()
+    /** Back to the start, or to the video before when it only just began. */
+    fun previous() { if (position > 5_000 || history.isEmpty()) seekTo(0) else start(history.removeLast(), back = true) }
+    /** Leaves the ended video as it is. */
+    fun stay() { counting?.cancel(); _state.update { it.copy(countdown = null) } }
+
+    fun speed(x: Float) { _state.update { it.copy(speed = x) }; if (!hurried) _player.value?.setPlaybackSpeed(x) }
+    /** Double speed while a finger is held down. */
+    fun hurry(on: Boolean) { hurried = on; _player.value?.setPlaybackSpeed(if (on) 2f else _state.value.speed) }
+
+    /** One size for this video, or null to follow the connection. */
+    fun size(size: Int?) { _state.update { it.copy(size = size) }; applySize() }
+    private fun applySize() {
+        val player = _player.value ?: return
+        val one = _state.value.size?.let { onlySize(player.currentTracks, it) }
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_VIDEO).apply { if (one != null) addOverride(one) }.build()
+    }
+
+    /** These subtitles, now and for the next videos; null turns them off. */
+    fun subtitles(voice: Voice?) { prefs.change { copy(subtitles = voice?.label) }; applySubtitles(voice) }
+    private fun applySubtitles(voice: Voice?) {
+        val player = _player.value ?: return
+        val one = voice?.let { only(player.currentTracks, C.TRACK_TYPE_TEXT, it.key) }
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_TEXT).setTrackTypeDisabled(C.TRACK_TYPE_TEXT, one == null).apply { if (one != null) addOverride(one) }.build()
+    }
+
+    fun audio(voice: Voice) {
+        val player = _player.value ?: return
+        val one = only(player.currentTracks, C.TRACK_TYPE_AUDIO, voice.key) ?: return
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setOverrideForType(one).build()
+    }
+
+    fun skip() { _state.value.segment?.let { skipped += it; seekTo(it.endMs) } }
+    fun keep() { _state.value.segment?.let { s -> skipped += s; _state.update { it.copy(segment = null) } } }
+
+    fun close() {
+        save()
+        listOf(opening, loading, ticking, counting).forEach { it?.cancel() }; ticking = null; asking = false; hurried = false; history.clear()
+        session?.let { PlaybackService.withdraw(app, it) }; session = null
+        _player.value.let { p -> _player.value = null; p?.release() }
+        _state.value = PlayState(speed = _state.value.speed); _at.value = 0
+    }
+
+    /** With nobody looking, only the sound is downloaded. */
+    private fun showPicture(on: Boolean) { _player.value?.run { trackSelectionParameters = trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, !on).build() } }
+
+    private fun prepare() {
+        if (_player.value != null) return
+        val player = ExoPlayer.Builder(app).setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
+            .setHandleAudioBecomingNoisy(true).setWakeMode(C.WAKE_MODE_NETWORK).setSeekBackIncrementMs(10_000).setSeekForwardIncrementMs(10_000).build()
+        player.addListener(Listening(player)); player.setPlaybackSpeed(_state.value.speed)
+        _player.value = player; showPicture(seen)
+        session = MediaSession.Builder(app, Outside(player)).setSessionActivity(PendingIntent.getActivity(app, 0, Intent(app, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)).build().also { PlaybackService.publish(app, it) }
+    }
+
+    private inner class Listening(private val player: ExoPlayer) : Player.Listener {
+        override fun onEvents(p: Player, events: Player.Events) {
+            if (asking || _player.value !== player || p.playbackState == Player.STATE_IDLE) return
+            val over = p.playbackState == Player.STATE_ENDED; val before = _state.value.ended
+            _state.update { it.copy(playing = p.playWhenReady && !over, loading = p.playbackState == Player.STATE_BUFFERING, ended = over, lengthMs = p.duration.takeIf { d -> d != C.TIME_UNSET && !it.live } ?: 0) }
+            _at.value = p.currentPosition
+            if (p.isPlaying) tick() else { ticking?.cancel(); ticking = null; save() }
+            if (over && !before) ended()
+        }
+        override fun onVideoSizeChanged(size: VideoSize) { if (size.width > 0 && size.height > 0) _state.update { it.copy(aspect = size.width * size.pixelWidthHeightRatio / size.height, offer = it.offer.copy(showing = sizeOf(size.width, size.height))) } }
+        override fun onTracksChanged(tracks: Tracks) {
+            if (asking || tracks.isEmpty) return
+            val offer = offerOf(tracks, _state.value.video)
+            _state.update { it.copy(offer = offer.copy(showing = it.offer.showing)) }
+            if (chosen) return
+            chosen = true
+            wanted(offer, prefs.choices.value.subtitles)?.let(::applySubtitles)
+            original(offer)?.takeIf { !it.on }?.let(::audio)
+            if (_state.value.size != null) applySize()
+        }
+        override fun onPlayerError(e: PlaybackException) {
+            // Addresses run out after a few hours, and YouTube refuses some: ask for new ones once.
+            val s = _state.value
+            if (asking) return
+            if (retried) _state.update { it.copy(loading = false, playing = false, trouble = if (e.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED) "Can't reach YouTube. Check your connection." else "This video stopped working. Try again.") }
+            else { retried = true; _state.update { it.copy(playing = player.playWhenReady || s.playing) }; load(player.currentPosition) }
+        }
+    }
+
+    /** Follows the video while it plays: marked parts, and where you were. */
+    private fun tick() {
+        if (ticking != null) return
+        ticking = scope.launch {
+            var played = 0
+            while (true) {
+                val now = position; _at.value = now
+                val ahead = marked(now)
+                // A minute of playing means the new addresses work, so they may be asked for again.
+                if (++played > 120) retried = false
+                if (System.currentTimeMillis() - savedAt > 15_000) save()
+                delay(minOf(if (seen) 500L else 5_000L, ((ahead ?: Long.MAX_VALUE) / _state.value.speed).toLong().coerceAtLeast(50)))
+            }
+        }
+    }
+
+    /** Skips the marked part at [now] or offers to; returns how long until the next one. */
+    private fun marked(now: Long): Long? {
+        val s = _state.value; val c = prefs.choices.value
+        if (c.skipping == Skipping.OFF || s.segments.isEmpty()) { if (s.segment != null) _state.update { it.copy(segment = null) }; return null }
+        val mine = s.segments.filter { Part.of(it.kind) in c.parts }
+        val here = mine.firstOrNull { now >= it.startMs && now < it.endMs - 500 }
+        if (here != null && here !in skipped && c.skipping == Skipping.AUTO) {
+            skipped += here; seekTo(here.endMs); _notices.tryEmit("Skipped ${Part.of(here.kind)!!.skipped}")
+            return null
+        }
+        // Someone who goes back into a part that was skipped wants to see it, but can still leave it.
+        val offered = here?.takeIf { it !in skipped || (c.skipping == Skipping.AUTO && now < it.startMs + OFFER_MS) }
+        if (offered != s.segment) _state.update { it.copy(segment = offered) }
+        return mine.filter { it.startMs > now }.minOfOrNull { it.startMs - now }
+    }
+
+    private fun ended() {
+        val next = _state.value.next
+        if (next == null || !prefs.choices.value.autoplay || counting?.isActive == true) return
+        counting = scope.launch {
+            if (canAsk) for (left in COUNTDOWN downTo 1) { _state.update { it.copy(countdown = left) }; delay(1_000) }
+            start(next)
+        }
+    }
+
+    private fun save() {
+        val s = _state.value; val id = s.item?.video ?: return
+        savedAt = System.currentTimeMillis()
+        if (s.lengthMs > 0 && !asking) prefs.reached(id, if (s.ended) s.lengthMs else _player.value?.currentPosition ?: return, s.lengthMs)
+    }
+
+    /** What the notification, the lock screen and headphones see. The next video isn't in the player's own list, so that button comes here. */
+    private inner class Outside(player: Player) : ForwardingSimpleBasePlayer(player) {
+        override fun getState(): State = super.getState().let { s -> s.buildUpon().setAvailableCommands(s.availableCommands.buildUpon().addAll(COMMAND_SEEK_TO_NEXT, COMMAND_SEEK_TO_PREVIOUS).build()).build() }
+        override fun handleSeek(index: Int, positionMs: Long, command: Int): ListenableFuture<*> = when (command) {
+            COMMAND_SEEK_TO_NEXT, COMMAND_SEEK_TO_NEXT_MEDIA_ITEM -> { this@Playing.next(); Futures.immediateVoidFuture() }
+            COMMAND_SEEK_TO_PREVIOUS, COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM -> { this@Playing.previous(); Futures.immediateVoidFuture() }
+            else -> super.handleSeek(index, positionMs, command)
+        }
+        override fun handleSetPlayWhenReady(on: Boolean): ListenableFuture<*> { if (on) this@Playing.play() else this@Playing.pause(); return Futures.immediateVoidFuture() }
+    }
+
+    private companion object {
+        const val COUNTDOWN = 5
+        const val OFFER_MS = 8_000
+    }
+}
+
+internal fun source(v: Video, item: Item, from: DataSource.Factory): MediaSource = v.play.run {
+    val told = MediaMetadata.Builder().setTitle(v.title ?: item.title).setArtist(v.author).setArtworkUri(item.image?.toUri()).build()
+    if (kind == "manifest") return DashMediaSource.Factory(from).createMediaSource(DashManifestParser().parse("https://youtube.com/generated.mpd".toUri(), manifest.orEmpty().byteInputStream()), MediaItem.Builder().setMediaId(v.id).setMediaMetadata(told).build())
+    val media = MediaItem.Builder().setMediaId(v.id).setUri(url ?: throw CoreTrouble("unplayable", "There's nothing to play")).setMediaMetadata(told).build()
+    when (kind) {
+        "hls" -> HlsMediaSource.Factory(from)
+        "dash" -> DashMediaSource.Factory(from)
+        "file" -> ProgressiveMediaSource.Factory(from)
+        else -> throw CoreTrouble("unplayable", "Update MB Tube to play this video")
+    }.createMediaSource(media)
+}

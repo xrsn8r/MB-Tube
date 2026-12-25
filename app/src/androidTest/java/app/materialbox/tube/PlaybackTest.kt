@@ -1,0 +1,119 @@
+package app.materialbox.tube
+
+import android.accessibilityservice.AccessibilityService
+import android.app.NotificationManager
+import android.content.ComponentName
+import android.graphics.Bitmap
+import android.util.Log
+import androidx.lifecycle.Lifecycle
+import androidx.media3.common.C
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import app.materialbox.tube.core.Core
+import app.materialbox.tube.core.CoreInfo
+import app.materialbox.tube.data.Choices
+import app.materialbox.tube.data.Item
+import app.materialbox.tube.data.Leaving
+import app.materialbox.tube.player.PlayState
+import app.materialbox.tube.player.PlaybackService
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+import java.util.concurrent.TimeUnit
+import java.util.function.BiFunction
+
+/** Real playback on Android, of a made-up clip that stands in for YouTube's videos. */
+@RunWith(AndroidJUnit4::class)
+class PlaybackTest {
+    private val on = InstrumentationRegistry.getInstrumentation()
+    private val app = on.targetContext.applicationContext as TubeApp
+    private val playing get() = app.container.playing
+    private val clip = File(app.cacheDir, "clip.mp4")
+    private val state: PlayState get() = playing.state.value
+    private var scenario: ActivityScenario<MainActivity>? = null
+
+    @Before fun start() {
+        clip.outputStream().use { o -> on.context.assets.open("clip.mp4").use { it.copyTo(o) } }
+        val answers = BiFunction { call: String, asked: String ->
+            val id = asked.substringAfter(":\"", "").substringBefore('"')
+            when (call) {
+                "video" -> """{"ok":{"id":"$id","title":"Clip $id","author":"Ivy Lane","durationMs":40000,"play":{"kind":"file","url":"file://${clip.path}"}}}"""
+                "about" -> """{"ok":{"title":"Clip $id","author":"Ivy Lane","views":"1.2M views","upNext":{"video":"${id}n","title":"After $id"},"chapters":[{"title":"Start","startMs":0},{"title":"Middle","startMs":20000}]}}"""
+                "segments" -> if (id == "marked") """{"ok":[{"startMs":3000,"endMs":15000,"kind":"sponsor"}]}""" else """{"ok":[]}"""
+                else -> """{"ok":[]}"""
+            }
+        }
+        main { app.container.prefs.change { Choices() } }
+        app.container.core = { Core(CoreInfo(1, 1, "", "", ""), answers) }
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+    }
+
+    @After fun end() { main { playing.close() }; scenario?.close(); app.container.core = { app.container.cores.core() } }
+
+    private fun <T> main(what: () -> T): T { var r: Result<T>? = null; on.runOnMainSync { r = runCatching(what) }; return r!!.getOrThrow() }
+    private fun until(what: String, seconds: Int = 20, met: () -> Boolean) {
+        val end = System.currentTimeMillis() + seconds * 1_000
+        while (System.currentTimeMillis() < end) { if (main(met)) return; Thread.sleep(100) }
+        throw AssertionError("Not in $seconds s: $what. ${main { "$state at ${playing.position}" }}")
+    }
+    private fun open(id: String) { main { playing.open(Item(id, title = "Clip $id")) }; until("$id plays") { state.playing && !state.loading && playing.position > 700 } }
+    private fun shot(name: String) = runCatching { val dir = app.getExternalFilesDir("shots")!!.apply { mkdirs() }; Thread.sleep(500); File(dir, "$name.png").outputStream().use { on.uiAutomation.takeScreenshot().compress(Bitmap.CompressFormat.PNG, 100, it) } }
+
+    @Test fun playsAndSkipsWhatIsMarked() {
+        open("marked"); assertEquals(1.78f, state.aspect!!, 0.05f); shot("watch")
+        until("the sponsor is skipped") { playing.position >= 15_000 }; shot("skipped")
+        main { playing.seekTo(5_000) }; until("it's offered, not skipped again") { state.segment != null && playing.position in 5_000..14_000 }
+        main { playing.skip() }; until("skipped by hand") { playing.position >= 15_000 }
+        main { playing.hurry(true) }; assertEquals(2f, main { playing.player.value!!.playbackParameters.speed }); main { playing.hurry(false) }
+        assertEquals(1f, main { playing.player.value!!.playbackParameters.speed })
+    }
+
+    @Test fun carriesOnInTheBackground() {
+        main { app.container.prefs.change { copy(leaving = Leaving.SOUND) } }
+        open("back"); scenario!!.moveToState(Lifecycle.State.CREATED)
+        val from = main { playing.position }; until("the sound goes on") { state.playing && playing.position > from + 1_500 }
+        assertTrue("No picture is fetched", main { C.TRACK_TYPE_VIDEO in playing.player.value!!.trackSelectionParameters.disabledTrackTypes })
+        val notes = app.getSystemService(NotificationManager::class.java); until("there's a notification") { notes.activeNotifications.isNotEmpty() }
+        // Headphones and the notification use this way in.
+        val coming = main { MediaController.Builder(app, SessionToken(app, ComponentName(app, PlaybackService::class.java))).buildAsync() }
+        val outside = coming.get(10, TimeUnit.SECONDS)
+        try {
+            main { outside.pause() }; until("paused from outside") { !state.playing }
+            main { outside.play() }; until("played from outside") { state.playing }
+            until("what's next is known") { state.next != null }
+            main { outside.seekToNext() }; until("the next one plays") { state.item?.video == "backn" && state.playing && !state.loading }
+            assertEquals("Clip backn", main { outside.mediaMetadata.title.toString() })
+            main { playing.seekTo(39_000) }; until("the one after starts by itself") { state.item?.video == "backnn" && state.playing && !state.loading && playing.position > 300 }
+        } finally { main { outside.release() } }
+        scenario!!.moveToState(Lifecycle.State.RESUMED)
+        until("the picture is back") { C.TRACK_TYPE_VIDEO !in playing.player.value!!.trackSelectionParameters.disabledTrackTypes }
+        main { playing.close() }; until("the notification is gone") { notes.activeNotifications.isEmpty() }; assertNull(main { playing.player.value })
+    }
+
+    @Test fun leavingMakesASmallWindow() {
+        open("window"); var activity: MainActivity? = null; scenario!!.onActivity { activity = it }
+        until("the way in is ready") { state.playing }; Thread.sleep(500)
+        on.uiAutomation.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
+        until("it's in a small window") { activity!!.isInPictureInPictureMode }; shot("window")
+        val from = main { playing.position }; until("it plays on") { state.playing && playing.position > from + 1_000 }
+        assertTrue(main { C.TRACK_TYPE_VIDEO !in playing.player.value!!.trackSelectionParameters.disabledTrackTypes })
+    }
+
+    @Test fun picksUpWhereItWasLeft() {
+        open("place"); main { playing.seekTo(20_000) }; until("it's there") { playing.position > 20_500 && !state.loading }
+        main { playing.close() }; assertNotNull(app.container.prefs.watched.value["place"])
+        open("place"); assertTrue("at ${main { playing.position }}", main { playing.position } >= 20_000)
+        main { playing.seekTo(39_500) }; until("it counts down to the next one") { state.countdown != null }; shot("ended")
+        main { playing.stay() }; Thread.sleep(1_500); assertEquals("place", main { state.item?.video })
+        Log.i("PlaybackTest", "finished ${app.container.prefs.watched.value.keys}"); assertNull(app.container.prefs.watched.value["place"])
+    }
+}

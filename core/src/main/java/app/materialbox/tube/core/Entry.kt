@@ -4,6 +4,7 @@ import android.content.Context
 import com.liskovsoft.mediaserviceinterfaces.data.MediaGroup
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItem
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItemFormatInfo
+import com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment
 import com.liskovsoft.sharedutils.prefs.GlobalPreferences
 import com.liskovsoft.youtubeapi.service.YouTubeServiceManager
 import org.json.JSONArray
@@ -45,6 +46,7 @@ class Entry(app: Context, pack: String) : BiFunction<String, String, String> {
         }
         "video" -> video(a.getString("id"))
         "about" -> about(a.getString("id"))
+        "segments" -> segments(a.getString("id"))
         "retry" -> { youtube.switchNextClientNow(); true }
         else -> throw Trouble("unknown", "This core doesn't know \"$call\"")
     }
@@ -77,7 +79,14 @@ class Entry(app: Context, pack: String) : BiFunction<String, String, String> {
         val m = youtube.mediaItemService.getMetadata(id) ?: throw Trouble("empty", "YouTube said nothing about this video")
         return JSONObject().put("title", m.title).put("author", m.author).put("authorImage", m.authorImageUrl).put("channelId", m.channelId).put("description", m.description)
             .put("views", m.viewCount).put("published", m.publishedDate).put("likes", m.likeCount).put("subscribers", m.subscriberCount).put("next", groups(m.suggestions))
+            .put("upNext", m.nextVideo?.let(::item))
+            .put("chapters", JSONArray(m.chapters.orEmpty().filterNotNull().filter { it.title != null }.map { JSONObject().put("title", it.title).put("startMs", it.startTimeMs).put("image", it.cardImageUrl) }))
     }
+
+    /** What SponsorBlock's users marked in a video: parts to skip, by what they are. */
+    private fun segments(id: String) = JSONArray(youtube.mediaItemService.getSponsorSegments(id, SEGMENTS).orEmpty().filterNotNull()
+        .filter { (it.action == null || it.action == SponsorSegment.ACTION_SKIP) && it.endMs > it.startMs }
+        .map { JSONObject().put("startMs", it.startMs).put("endMs", it.endMs).put("kind", it.category) })
 
     private fun groups(all: List<MediaGroup?>?) = JSONArray(all.orEmpty().filterNotNull().filter { !it.isEmpty }.map(::group))
     private fun group(g: MediaGroup) = JSONObject().put("title", g.title).put("items", JSONArray(g.mediaItems.orEmpty().filterNotNull().mapNotNull(::item))).apply {
@@ -89,6 +98,8 @@ class Entry(app: Context, pack: String) : BiFunction<String, String, String> {
             .put("image", i.cardImageUrl).put("badge", i.badgeText).put("durationMs", i.durationMs).put("live", i.isLive).put("short", i.isShorts).put("watched", i.percentWatched)
     }
 }
+
+private val SEGMENTS = setOf("sponsor", "selfpromo", "interaction", "intro", "outro", "preview", "filler", "music_offtopic")
 
 internal class Trouble(val kind: String, message: String) : Exception(message)
 

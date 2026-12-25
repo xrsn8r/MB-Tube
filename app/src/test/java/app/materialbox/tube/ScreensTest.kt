@@ -20,6 +20,33 @@ import app.materialbox.tube.core.CoreTrouble
 import app.materialbox.tube.core.Core
 import app.materialbox.tube.core.CoresState
 import app.materialbox.tube.data.About
+import app.materialbox.tube.data.Chapter
+import app.materialbox.tube.data.Choices
+import app.materialbox.tube.data.Prefs
+import app.materialbox.tube.data.Segment
+import app.materialbox.tube.player.Choice
+import app.materialbox.tube.player.Choices
+import app.materialbox.tube.player.Controls
+import app.materialbox.tube.player.Doing
+import app.materialbox.tube.player.MiniBar
+import app.materialbox.tube.player.Offer
+import app.materialbox.tube.player.PlayState
+import app.materialbox.tube.player.SkipButton
+import app.materialbox.tube.player.Voice
+import app.materialbox.tube.player.WatchPage
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.dp
 import app.materialbox.tube.data.Group
 import app.materialbox.tube.data.Item
 import app.materialbox.tube.data.YouTube
@@ -28,8 +55,6 @@ import app.materialbox.tube.ui.Home
 import app.materialbox.tube.ui.SearchState
 import app.materialbox.tube.ui.Settings
 import app.materialbox.tube.ui.TubeTheme
-import app.materialbox.tube.ui.Watch
-import app.materialbox.tube.ui.WatchState
 import app.materialbox.tube.ui.clock
 import app.materialbox.tube.update.UpdateState
 import kotlinx.coroutines.test.runTest
@@ -58,26 +83,62 @@ class ScreensTest {
 
     @Test fun searching() {
         var opened: Item? = null; var settings = false
-        show("home") { Home(SearchState("wooden boat", results = some), {}, {}, {}, { opened = it }, { settings = true }) }
+        show("home") { Home(SearchState("wooden boat", results = some), {}, {}, {}, mapOf("b2" to Prefs.Place(3, 10, 0)), { opened = it }, { settings = true }) }
         rule.onNodeWithText("How a lighthouse lens is made").performClick(); assertEquals("a1", opened?.video)
         rule.onNodeWithContentDescription("Settings").performClick(); assertTrue(settings)
     }
 
     @Test fun trouble() {
         var again = ""
-        show("trouble") { Home(SearchState("boat", trouble = "Can't reach YouTube. Check your connection."), {}, { again = it }, {}, {}, {}) }
+        show("trouble") { Home(SearchState("boat", trouble = "Can't reach YouTube. Check your connection."), {}, { again = it }, {}, emptyMap(), {}, {}) }
         rule.onNodeWithText("Try again").performClick(); assertEquals("boat", again)
     }
 
+    private val state = PlayState(
+        some[0], about = About("How a lighthouse lens is made", "Saltwind Workshop", description = "Two hundred pieces of glass, one lamp. We follow the whole thing from sand to light, with the people who still know how.", views = "1.2M views", published = "3 months ago", likes = "48K", subscribers = "310K subscribers", next = listOf(Group(items = some.reversed())),
+            chapters = listOf(Chapter("Sand", 0), Chapter("Grinding the prisms", 240_000), Chapter("Up the tower", 800_000))),
+        playing = true, lengthMs = 1_104_000, segments = listOf(Segment(500_000, 560_000, "sponsor")), offer = Offer(listOf(2160, 1080, 720), listOf(Voice("en", "English", true)), showing = 1080), next = some[1],
+    )
+
+    @Composable private fun Player(s: PlayState, compact: Boolean, modifier: Modifier) {
+        val haze = rememberHazeState()
+        Box(modifier) {
+            Box(Modifier.fillMaxSize().hazeSource(haze).background(Brush.linearGradient(listOf(Color(0xFF1B4B6B), Color(0xFFD9835B), Color(0xFF2A1B3D)))))
+            Controls(s, 312_000, haze, compact, true, true, Doing({}, {}, {}, {}, {}, {}, {}))
+            SkipButton(Segment(0, 1, "sponsor"), !compact, haze, {}, {}, Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = if (compact) 54.dp else 112.dp))
+        }
+    }
+
     @Test fun watching() {
-        show("watch") { Watch(WatchState(About("How a lighthouse lens is made", "Saltwind Workshop", description = "Two hundred pieces of glass, one lamp.", views = "1.2M views", published = "3 months ago", likes = "48K", subscribers = "310K subscribers", next = listOf(Group(items = some))), loading = false, lengthMs = 1_104_000), "", null, {}, {}) }
-        rule.onNodeWithText("Up next").assertIsDisplayed(); rule.onNodeWithText("Saltwind Workshop").assertIsDisplayed()
+        var chapters = false
+        show("watch") { Column { Player(state, true, Modifier.fillMaxWidth().aspectRatio(16f / 9)); WatchPage(state, emptyMap(), { chapters = true }, {}, {}, {}) } }
+        rule.onNodeWithText("Saltwind Workshop").assertIsDisplayed(); rule.onNodeWithText("Skip the sponsor").assertIsDisplayed()
+        rule.onNodeWithText("· Grinding the prisms").assertIsDisplayed(); rule.onNodeWithText("Chapters").performClick(); assertTrue(chapters)
+    }
+
+    @Test @Config(qualifiers = "w891dp-h411dp-land-night-420dpi") fun fullscreen() { show("full") { Player(state, false, Modifier.fillMaxSize()) }; rule.onNodeWithContentDescription("Leave fullscreen").assertIsDisplayed() }
+
+    @Test fun whatComesNext() {
+        var stayed = false
+        show("next") { WatchPage(state.copy(countdown = 4), emptyMap(), {}, {}, {}, { stayed = true }) }
+        rule.onNodeWithText("Play in 4").assertIsDisplayed(); rule.onNodeWithText("Cancel").performClick(); assertTrue(stayed)
+    }
+
+    @Test fun choosing() {
+        var picked = ""
+        show("choices") { Choices("Quality", listOf(Choice("Auto", true, "Follows your connection") {}, Choice("4K", false) { picked = "4K" }, Choice("1080p", false) {})) {} }
+        rule.onNodeWithText("4K").performClick(); assertEquals("4K", picked)
+    }
+
+    @Test fun small() {
+        show("mini") { Box(Modifier.padding(12.dp).fillMaxWidth().height(64.dp).background(MaterialTheme.colorScheme.surfaceContainerHigh)) { MiniBar(state, 312_000, 1f, 114.dp, {}, {}) } }
+        rule.onNodeWithContentDescription("Close player").assertIsDisplayed()
     }
 
     @Test fun aNewCoreIsReady() {
         var restarted = false
-        show("settings") { Settings(CoresState(CoreInfo(26122522, 1, "4e0f0f4037", "2026-12-21", "v8"), next = "SmartTube from 2026-12-24", checkedAt = System.currentTimeMillis() - 7_200_000), true, UpdateState.UpToDate, {}, {}, {}, { restarted = true }, {}, {}) }
-        rule.onNodeWithText("Restart now").performClick(); assertTrue(restarted)
+        show("settings") { Settings(Choices(), {}, CoresState(CoreInfo(26122522, 1, "4e0f0f4037", "2026-12-21", "v8"), next = "SmartTube from 2026-12-24", checkedAt = System.currentTimeMillis() - 7_200_000), true, UpdateState.UpToDate, {}, {}, {}, { restarted = true }, {}, {}) }
+        rule.onNodeWithText("Restart now").performScrollTo().performClick(); assertTrue(restarted)
     }
 
     @Test fun whatTheCoreSays() = runTest {

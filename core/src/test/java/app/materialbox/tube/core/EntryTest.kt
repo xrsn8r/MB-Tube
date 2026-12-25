@@ -36,6 +36,9 @@ class EntryTest {
         val more = ask("more", "list" to list.first { it.has("list") }.getString("list")); println("more " + more.toString().take(300))
         assertTrue(more.getJSONObject("ok").getJSONArray("items").length() > 0)
         println("home " + ask("home").toString().take(400)); println("tags " + ask("tags", "text" to "big buck")); println("about " + ask("about", "id" to "aqz-KE-bpKQ").toString().take(900))
+        // A video with marked parts and chapters.
+        println("segments " + ask("segments", "id" to "aircAruvnKk").toString().take(600))
+        println("chapters " + ask("about", "id" to "aircAruvnKk").getJSONObject("ok").let { "${it.getJSONArray("chapters")} next ${it.opt("upNext")}" }.take(900))
         println("video " + ask("video", "id" to "aqz-KE-bpKQ").toString().take(900))
     }
 }

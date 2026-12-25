@@ -67,5 +67,13 @@ jobs:
           arch: x86_64
           target: google_apis
           disable-animations: true
-          script: ./gradlew :app:connectedDebugAndroidTest -Pemulator; r=$?; adb logcat -d -s RealCoreTest:I AndroidRuntime:E | tail -60; exit $r
+          script: ./gradlew :app:connectedDebugAndroidTest -Pemulator; r=$?; adb pull /sdcard/Android/data/app.materialbox.tube.debug/files/shots shots || true; adb logcat -d -s RealCoreTest:I PlaybackTest:I AndroidRuntime:E | tail -60; exit $r
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: shots
+          path: shots
+          if-no-files-found: ignore
+          retention-days: 7
 
