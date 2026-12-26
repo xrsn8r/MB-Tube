@@ -178,7 +178,7 @@ class Playing(private val app: Context, private val youtube: YouTube, http: OkHt
     fun play() {
         if (waiting) return wake()
         val s = _state.value; counting?.cancel(); _state.update { it.copy(countdown = null) }
-        when { asking -> _state.update { it.copy(playing = true) }; s.trouble != null -> again(); else -> _player.value?.run { if (playbackState == Player.STATE_ENDED) seekTo(0); play() } }
+        when { asking -> _state.update { it.copy(playing = true) }; s.trouble != null -> again(); else -> _player.value?.run { if (playbackState == Player.STATE_ENDED) seekTo(0); if (playbackState == Player.STATE_IDLE) prepare(); play() } }
     }
     fun pause() { if (asking) _state.update { it.copy(playing = false) }; _player.value?.pause() }
     fun toggle() = if (_state.value.playing) pause() else play()
@@ -342,6 +342,14 @@ class Playing(private val app: Context, private val youtube: YouTube, http: OkHt
             COMMAND_SEEK_TO_NEXT, COMMAND_SEEK_TO_NEXT_MEDIA_ITEM -> { this@Playing.next(); Futures.immediateVoidFuture() }
             COMMAND_SEEK_TO_PREVIOUS, COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM -> { this@Playing.previous(); Futures.immediateVoidFuture() }
             else -> super.handleSeek(index, positionMs, command)
+        }
+        // Android also asks for this when a notification goes away. That only happens to a paused video, so while one plays it's
+        // about the video before it, and comes late.
+        override fun handleStop(): ListenableFuture<*> {
+            if (!_state.value.playing) return super.handleStop()
+            val by = session?.controllerForCurrentRequest
+            if (by == null || session?.isMediaNotificationController(by) != true) this@Playing.pause()
+            return Futures.immediateVoidFuture()
         }
         override fun handleSetPlayWhenReady(on: Boolean): ListenableFuture<*> { if (on) this@Playing.play() else this@Playing.pause(); return Futures.immediateVoidFuture() }
     }

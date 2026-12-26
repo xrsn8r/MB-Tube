@@ -1,17 +1,23 @@
+@file:androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
+
 package app.materialbox.tube
 
-import app.materialbox.tube.player.PipButton
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.NotificationManager
 import android.content.ComponentName
+import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Rect
+import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.util.Log
+import android.view.KeyEvent
 import androidx.lifecycle.Lifecycle
 import androidx.media3.common.C
+import androidx.media3.common.Player
 import androidx.media3.session.MediaController
+import androidx.media3.session.MediaNotification
 import androidx.media3.session.SessionToken
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -21,19 +27,21 @@ import app.materialbox.tube.core.CoreInfo
 import app.materialbox.tube.data.Choices
 import app.materialbox.tube.data.Item
 import app.materialbox.tube.data.Leaving
+import app.materialbox.tube.player.PipButton
 import app.materialbox.tube.player.PlayState
 import app.materialbox.tube.player.PlaybackService
+import java.io.File
+import java.util.concurrent.TimeUnit
+import java.util.function.BiFunction
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.File
-import java.util.concurrent.TimeUnit
-import java.util.function.BiFunction
 
 /**
  * Real playback on Android, of a made-up clip that stands in for YouTube's videos. It's MPEG-4 Part 2, which Android
@@ -157,6 +165,16 @@ class PlaybackTest {
             Thread.sleep(2_000)
         }
         assertNull("The window is gone", window()); until("closing it paused") { !state.playing }
+    }
+
+    /** Android tells of a notification that went away like this, sometimes only once the next video plays. */
+    @Test fun survivesItsNotificationGoingAway() {
+        fun gone() { app.startService(Intent(Intent.ACTION_MEDIA_BUTTON, Uri.parse("androidx://media3.session/"), app, PlaybackService::class.java)
+            .putExtra(MediaNotification.NOTIFICATION_DISMISSED_EVENT_KEY, true).putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_STOP))); Thread.sleep(1_500) }
+        fun loaded() = main { playing.player.value!!.playbackState != Player.STATE_IDLE }
+        open("swiped"); gone(); assertTrue("It plays on", state.playing && loaded())
+        main { playing.pause() }; until("it's paused") { !state.playing }; gone(); assertFalse("It's stopped", loaded())
+        val left = main { playing.position }; main { playing.toggle() }; until("it goes on where it was") { state.playing && !state.loading && playing.position in left + 500..left + 15_000 }
     }
 
     /** The headphones button takes the small window away and leaves the sound. */
