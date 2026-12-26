@@ -22,8 +22,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Subscriptions
+import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Subscriptions
@@ -69,7 +71,7 @@ internal val NavBarControlHeight = 64.dp
 /** What the bar takes from the bottom of a page, with its margin. */
 internal val NavBarSpace = NavBarControlHeight + 12.dp
 
-internal val Tabs = listOf(NavBarItem("Home", Icons.Outlined.Home, Icons.Rounded.Home), NavBarItem("Subscriptions", Icons.Outlined.Subscriptions, Icons.Rounded.Subscriptions))
+internal val Tabs = listOf(NavBarItem("Home", Icons.Outlined.Home, Icons.Rounded.Home), NavBarItem("Subscriptions", Icons.Outlined.Subscriptions, Icons.Rounded.Subscriptions), NavBarItem("You", Icons.Outlined.AccountCircle, Icons.Rounded.AccountCircle))
 
 /** MaterialBox's floating bar: a pill with the tabs, and search in a circle of its own. [selected] is the tab, [Tabs]' size for search, or -1. */
 @Composable

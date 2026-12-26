@@ -29,6 +29,8 @@ data class Choices(
     val skipping: Skipping = Skipping.AUTO, val parts: Set<Part> = setOf(Part.SPONSOR, Part.SELF, Part.REMINDER),
     /** The subtitles picked last, by the name YouTube gives them; null is off. */
     val subtitles: String? = null,
+    /** Watched videos go into the account's own history too. */
+    val history: Boolean = true,
 )
 
 /** How the player behaves, and how far each video was watched. */
@@ -43,7 +45,7 @@ class Prefs(context: Context) {
         val c = _choices.value.how(); _choices.value = c
         kept.edit {
             putBoolean("autoplay", c.autoplay); putString("leaving", c.leaving.name); putInt("quality", c.quality); putBoolean("glow", c.glow)
-            putString("skipping", c.skipping.name); putStringSet("parts", c.parts.map { it.id }.toSet()); putString("subtitles", c.subtitles)
+            putString("skipping", c.skipping.name); putStringSet("parts", c.parts.map { it.id }.toSet()); putString("subtitles", c.subtitles); putBoolean("history", c.history)
         }
     }
 
@@ -51,6 +53,7 @@ class Prefs(context: Context) {
         Choices(
             kept.getBoolean("autoplay", d.autoplay), Leaving.entries.firstOrNull { it.name == kept.getString("leaving", null) } ?: d.leaving, kept.getInt("quality", d.quality), kept.getBoolean("glow", d.glow),
             Skipping.entries.firstOrNull { it.name == kept.getString("skipping", null) } ?: d.skipping, kept.getStringSet("parts", null)?.mapNotNull(Part::of)?.toSet() ?: d.parts, kept.getString("subtitles", null),
+            kept.getBoolean("history", d.history),
         )
     }
 

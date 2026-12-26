@@ -33,5 +33,5 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun onStart() { super.onStart(); container.updates.appOpened(); container.cores.appOpened() }
+    override fun onStart() { super.onStart(); container.updates.appOpened(); container.cores.appOpened(); container.accounts.check() }
 }

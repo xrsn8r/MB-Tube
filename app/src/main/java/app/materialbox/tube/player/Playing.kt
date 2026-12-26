@@ -68,7 +68,7 @@ data class PlayState(
 }
 
 /** The one player of the app. It outlives the pages and the window: the notification and headphones use it too. */
-class Playing(private val app: Context, private val youtube: YouTube, http: OkHttpClient, private val prefs: Prefs, private val scope: CoroutineScope, /** Told about a video once it was really watched, a few seconds in. */ private val onWatched: (Item) -> Unit = {}) {
+class Playing(private val app: Context, private val youtube: YouTube, http: OkHttpClient, private val prefs: Prefs, private val scope: CoroutineScope, /** Told how far a video was watched. */ private val onReached: (String, Long) -> Unit = { _, _ -> }, /** Told about a video once it was really watched, a few seconds in. */ private val onWatched: (Item) -> Unit = {}) {
     private val from = DefaultDataSource.Factory(app, OkHttpDataSource.Factory(http))
     private val _state = MutableStateFlow(PlayState())
     val state: StateFlow<PlayState> = _state
@@ -112,7 +112,7 @@ class Playing(private val app: Context, private val youtube: YouTube, http: OkHt
         save()
         if (!back) _state.value.item?.let { history.addLast(it); if (history.size > 50) history.removeFirst() }
         opening?.cancel(); counting?.cancel(); skipped.clear(); retried = false
-        val from = prefs.watched.value[id]?.atMs ?: 0
+        val from = prefs.watched.value[id]?.atMs ?: item.leftAt()
         // The old video stops but stays loaded, so the notification lasts until the new one is there.
         _player.value?.stop()
         _state.value = PlayState(item, speed = _state.value.speed, loading = true, playing = true)
@@ -159,6 +159,14 @@ class Playing(private val app: Context, private val youtube: YouTube, http: OkHt
         (if (length > 0) ms.coerceIn(0, length) else ms.coerceAtLeast(0)).let { _at.value = it; if (!asking) _player.value?.seekTo(it) }
     }
     fun seekBy(ms: Long) = seekTo(position + ms)
+
+    /** 1 is a like, 2 a dislike, 0 neither. Shown right away, and taken back if YouTube doesn't answer. */
+    fun like(to: Int) {
+        val s = _state.value; val id = s.item?.video ?: return; val from = s.about?.liked ?: return
+        fun mark(x: Int) = _state.update { if (it.item?.video == id) it.copy(about = it.about?.copy(liked = x)) else it }
+        mark(to)
+        scope.launch { attempt { youtube.like(id, to, from) }.onFailure { mark(from); _notices.tryEmit(trouble(it)) } }
+    }
 
     fun next() { _state.value.next?.let(::start) }
     val hasPrevious get() = history.isNotEmpty()
@@ -292,7 +300,7 @@ class Playing(private val app: Context, private val youtube: YouTube, http: OkHt
         if (asking) return
         val at = if (s.ended) s.lengthMs else _player.value?.currentPosition ?: return
         if (s.lengthMs > 0) prefs.reached(id, at, s.lengthMs)
-        if (at >= 10_000) onWatched(s.item)
+        if (at >= 10_000) { onWatched(s.item); if (!s.live) onReached(id, at) }
     }
 
     /** What the notification, the lock screen and headphones see. The next video isn't in the player's own list, so that button comes here. */
@@ -311,6 +319,9 @@ class Playing(private val app: Context, private val youtube: YouTube, http: OkHt
         const val OFFER_MS = 8_000
     }
 }
+
+/** Where YouTube says it was left on another device, when it wasn't nearly over. */
+internal fun Item.leftAt(): Long = if (watched in 1..94 && durationMs > 0) durationMs * watched / 100 else 0
 
 internal fun source(v: Video, item: Item, from: DataSource.Factory): MediaSource = v.play.run {
     val told = MediaMetadata.Builder().setTitle(v.title ?: item.title).setArtist(v.author).setArtworkUri(item.image?.toUri()).build()

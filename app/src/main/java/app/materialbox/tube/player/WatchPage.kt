@@ -5,6 +5,8 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,12 +21,17 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.ViewList
+import androidx.compose.material.icons.outlined.ThumbDown
+import androidx.compose.material.icons.outlined.ThumbUp
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.ThumbDown
+import androidx.compose.material.icons.rounded.ThumbUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -38,8 +45,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -55,24 +62,25 @@ import app.materialbox.tube.ui.Face
 import app.materialbox.tube.ui.FollowButton
 import app.materialbox.tube.ui.Thumbnail
 import app.materialbox.tube.ui.bottomPadding
+import app.materialbox.tube.ui.part
 import app.materialbox.tube.ui.rememberPowerSave
 import app.materialbox.tube.ui.videoCards
 import app.materialbox.tube.ui.videos
 import coil3.compose.AsyncImage
-import kotlin.math.roundToInt
-import dev.chrisbanes.haze.blur.materials.HazeMaterials
-import dev.chrisbanes.haze.blur.hazeBlur
-import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.blur.hazeBlur
+import dev.chrisbanes.haze.blur.materials.HazeMaterials
+import kotlin.math.roundToInt
 
 /** Everything below the player: what the video is, and what to watch after it. */
 @Composable
-internal fun WatchPage(s: PlayState, watched: Map<String, Prefs.Place>, onChapters: () -> Unit, onVideo: (Item) -> Unit, onNext: () -> Unit, onStay: () -> Unit, modifier: Modifier = Modifier, /** Whether its channel is followed; null when that isn't known. */ following: Boolean? = null, onFollow: () -> Unit = {}, onChannel: () -> Unit = {}) {
+internal fun WatchPage(s: PlayState, watched: Map<String, Prefs.Place>, onChapters: () -> Unit, onVideo: (Item) -> Unit, onNext: () -> Unit, onStay: () -> Unit, modifier: Modifier = Modifier, /** Whether its channel is followed; null when that isn't known. */ following: Boolean? = null, onFollow: () -> Unit = {}, onChannel: () -> Unit = {}, /** Null without an account. */ onLike: ((Int) -> Unit)? = null, onSave: () -> Unit = {}) {
     val list = rememberLazyListState()
     LaunchedEffect(s.item?.video) { list.scrollToItem(0) }
     LazyColumn(modifier.fillMaxSize(), list, contentPadding = bottomPadding(), verticalArrangement = Arrangement.spacedBy(20.dp)) {
         if (s.countdown != null && s.next != null) item("ending") { NextCard(s.next, s.countdown, onNext, onStay, Modifier.fillMaxWidth().padding(horizontal = Edge).padding(top = 16.dp)) }
-        item("about") { About(s, onChapters, following, onFollow, onChannel) }
+        item("about") { About(s, onChapters, following, onFollow, onChannel, onLike, onSave) }
         val next = videos(s.about?.next.orEmpty())
         if (next.isNotEmpty()) item("next") { Text("Up next", Modifier.padding(horizontal = Edge), style = MaterialTheme.typography.titleLarge) }
         videoCards(next, watched, onVideo)
@@ -80,7 +88,7 @@ internal fun WatchPage(s: PlayState, watched: Map<String, Prefs.Place>, onChapte
 }
 
 @Composable
-private fun About(s: PlayState, onChapters: () -> Unit, following: Boolean?, onFollow: () -> Unit, onChannel: () -> Unit) = Column(Modifier.padding(horizontal = Edge).padding(top = 16.dp), Arrangement.spacedBy(12.dp)) {
+private fun About(s: PlayState, onChapters: () -> Unit, following: Boolean?, onFollow: () -> Unit, onChannel: () -> Unit, onLike: ((Int) -> Unit)?, onSave: () -> Unit) = Column(Modifier.padding(horizontal = Edge).padding(top = 16.dp), Arrangement.spacedBy(12.dp)) {
     val a = s.about; val context = LocalContext.current
     Text(a?.title ?: s.item?.title.orEmpty(), style = MaterialTheme.typography.titleLarge)
     if (a != null) {
@@ -93,9 +101,14 @@ private fun About(s: PlayState, onChapters: () -> Unit, following: Boolean?, onF
             if (following != null) FollowButton(following, onFollow)
         }
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+        if (a != null && onLike != null) {
+            Pill(if (a.liked == 1) Icons.Rounded.ThumbUp else Icons.Outlined.ThumbUp, if (a.liked == 1) "Liked" else "Like", a.liked == 1) { onLike(if (a.liked == 1) 0 else 1) }
+            Pill(if (a.liked == 2) Icons.Rounded.ThumbDown else Icons.Outlined.ThumbDown, if (a.liked == 2) "Disliked" else "Dislike", a.liked == 2) { onLike(if (a.liked == 2) 0 else 2) }
+            Pill(Icons.AutoMirrored.Rounded.PlaylistAdd, "Save", onClick = onSave)
+        }
         Pill(Icons.Rounded.Share, "Share") { context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "https://youtu.be/${s.item?.video}"), null)) }
-        if (a != null && a.chapters.isNotEmpty()) Pill(Icons.AutoMirrored.Rounded.ViewList, "Chapters", onChapters)
+        if (a != null && a.chapters.isNotEmpty()) Pill(Icons.AutoMirrored.Rounded.ViewList, "Chapters", onClick = onChapters)
     }
     if (!a?.description.isNullOrBlank()) {
         var open by remember(s.item?.video) { mutableStateOf(false) }
@@ -107,7 +120,7 @@ private fun About(s: PlayState, onChapters: () -> Unit, following: Boolean?, onF
 }
 
 @Composable
-private fun Pill(icon: ImageVector, label: String, onClick: () -> Unit) = Surface(onClick, shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+private fun Pill(icon: ImageVector, label: String, on: Boolean = false, onClick: () -> Unit) = Surface(onClick, shape = CircleShape, color = if (on) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh) {
     Row(Modifier.height(40.dp).padding(start = 12.dp, end = 16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Icon(icon, null, Modifier.size(20.dp)); Text(label, style = MaterialTheme.typography.labelLarge) }
 }
 
@@ -121,7 +134,7 @@ internal fun NextOverlay(motion: PlayerMotion, haze: HazeState, next: List<Item>
             LazyRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 32.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 items(next, { it.video!! }) { v ->
                     Column(Modifier.width(220.dp).clip(MaterialTheme.shapes.large).clickable { onVideo(v) }, Arrangement.spacedBy(6.dp)) {
-                        Thumbnail(v, watched[v.video]?.part)
+                        Thumbnail(v, v.part(watched))
                         Text(v.title, Modifier.padding(horizontal = 4.dp).padding(bottom = 4.dp), Color.White, style = MaterialTheme.typography.titleSmall, maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                 }

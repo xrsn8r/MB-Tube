@@ -25,11 +25,17 @@ class Entry(app: Context, pack: String) : BiFunction<String, String, String> {
     /** Lists that can go on: SmartTube wants its own object back for the next page. */
     private val lists = object : LinkedHashMap<String, MediaGroup>() { override fun removeEldestEntry(e: MutableMap.MutableEntry<String, MediaGroup>) = size > 60 }
     private var given = 0
+    private val account by lazy { AccountCalls(youtube) }
 
     init { GlobalPreferences.instance(context) }
 
     override fun apply(call: String, arguments: String): String = try {
-        JSONObject().put("ok", answer(call, JSONObject(arguments))).toString()
+        val a = JSONObject(arguments)
+        JSONObject().put("ok", try { answer(call, a) } catch (e: Exception) {
+            if (!refused(e)) throw e
+            // Google took the sign-in back, for instance in the account's settings. Everything else still works without it.
+            account.forget(); answer(call, a)
+        }).toString()
     } catch (e: Throwable) {
         if (e is OutOfMemoryError) throw e
         JSONObject().put("error", JSONObject().put("kind", kindOf(e)).put("message", messageOf(e))).toString()
@@ -52,9 +58,41 @@ class Entry(app: Context, pack: String) : BiFunction<String, String, String> {
         "video" -> video(a.getString("id"))
         "about" -> about(a.getString("id"))
         "segments" -> segments(a.getString("id"))
+        "signIn" -> account.signIn()
+        "signing" -> account.signing()
+        "stopSignIn" -> { account.stop(); true }
+        "accounts" -> account.all()
+        "useAccount" -> { account.use(a.getInt("at")); account.all() }
+        "signOut" -> { account.signOut(); true }
+        "recommended" -> mine { youtube.contentService.recommended }
+        "subscriptions" -> mine { youtube.contentService.subscriptions }
+        "channels" -> mine { youtube.contentService.subscribedChannelsByName }
+        "history" -> mine { youtube.contentService.history }
+        "playlists" -> mine { youtube.contentService.playlistsObserve.blockingIterable().firstOrNull() }
+        "playlist" -> groups(firstPage(youtube.contentService.getChannelObserve(a.getString("id"))))
+        "subscribe" -> { own { youtube.mediaItemService.run { if (a.getBoolean("on")) subscribe(a.getString("id")) else unsubscribe(a.getString("id")) } }; true }
+        "like" -> { own { account.like(a.getString("id"), a.getInt("to"), a.getInt("from")) }; true }
+        "watched" -> { own { youtube.mediaItemService.updateHistoryPosition(a.getString("id"), a.getLong("atMs") / 1000f) }; true }
+        "saves" -> JSONArray(own { youtube.mediaItemService.getPlaylistsInfo(a.getString("id")) }.orEmpty().filterNotNull().map { JSONObject().put("id", it.playlistId).put("title", it.title).put("on", it.isSelected) })
+        "save" -> {
+            val list = a.getString("list"); val id = a.getString("id")
+            own { youtube.mediaItemService.run { if (a.getBoolean("on")) addToPlaylistObserve(list, id) else removeFromPlaylistObserve(list, id) }.ignoreElements().blockingAwait() }
+            true
+        }
         "retry" -> { youtube.switchNextClientNow(); true }
         else -> throw Trouble("unknown", "This core doesn't know \"$call\"")
     }
+
+    /** Something that only works for someone who's signed in. */
+    private fun <T> own(ask: () -> T): T {
+        account.required()
+        try { return ask() } catch (e: IllegalStateException) {
+            // SmartTube's way of saying that YouTube refused. That's not the core's fault.
+            throw if (refused(e) || kindOf(e) != "broken") e else Trouble("empty", "YouTube didn't answer")
+        }
+    }
+
+    private fun mine(ask: () -> MediaGroup?): JSONObject = group(own(ask) ?: throw Trouble("empty", "YouTube didn't answer"))
 
     private fun topic(name: String): List<MediaGroup> = youtube.contentService.run {
         firstPage(when (name) {
@@ -105,6 +143,7 @@ class Entry(app: Context, pack: String) : BiFunction<String, String, String> {
         val m = youtube.mediaItemService.getMetadata(id) ?: throw Trouble("empty", "YouTube said nothing about this video")
         return JSONObject().put("title", m.title).put("author", m.author).put("authorImage", m.authorImageUrl).put("channelId", m.channelId).put("description", m.description)
             .put("views", m.viewCount).put("published", m.publishedDate).put("likes", m.likeCount).put("subscribers", m.subscriberCount).put("next", groups(m.suggestions))
+            .put("liked", m.likeStatus)
             .put("upNext", m.nextVideo?.let(::item))
             .put("chapters", JSONArray(m.chapters.orEmpty().filterNotNull().filter { it.title != null }.map { JSONObject().put("title", it.title).put("startMs", it.startTimeMs).put("image", it.cardImageUrl) }))
     }

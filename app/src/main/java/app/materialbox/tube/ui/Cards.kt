@@ -7,19 +7,22 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -32,9 +35,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Button
-import androidx.compose.material3.OutlinedButton
 import app.materialbox.tube.data.Item
 import app.materialbox.tube.data.Prefs
 import app.materialbox.tube.data.line
@@ -52,13 +52,16 @@ internal fun Problem(text: String, ink: Color = MaterialTheme.colorScheme.onSurf
 /** [watched]: how far videos were watched here before. */
 internal fun LazyListScope.videoCards(videos: List<Item>, watched: Map<String, Prefs.Place>, onVideo: (Item) -> Unit) = items(videos, { it.video!! }) { v ->
     Column(Modifier.fillMaxWidth().padding(horizontal = Edge).clip(MaterialTheme.shapes.large).clickable { onVideo(v) }) {
-        Thumbnail(v, watched[v.video]?.part)
+        Thumbnail(v, v.part(watched))
         Column(Modifier.padding(horizontal = 4.dp, vertical = 10.dp), Arrangement.spacedBy(2.dp)) {
             Text(v.title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
             v.line()?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
     }
 }
+
+/** How far it was watched, here or, for someone who's signed in, anywhere. */
+internal fun Item.part(here: Map<String, Prefs.Place>): Float? = here[video]?.part ?: watched.takeIf { it in 1..100 }?.let { it / 100f }
 
 @Composable
 internal fun Thumbnail(v: Item, watched: Float?) = Box(Modifier.fillMaxWidth().aspectRatio(16f / 9).clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {

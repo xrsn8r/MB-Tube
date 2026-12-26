@@ -1,6 +1,7 @@
 package app.materialbox.tube.data
 
 import app.materialbox.tube.attempt
+import app.materialbox.tube.core.CoreTrouble
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -61,6 +62,18 @@ class ForYou(private val youtube: YouTube, watched: List<Item>, private val fres
 
     private fun pick(all: List<Item>) = all.filter { seen.add(it.video!!) }
     private fun follow(page: List<Item>) { seeds += page.take(3).mapNotNull { it.video } }
+}
+
+/** YouTube's own recommendations for whoever is signed in. [other] takes over when it has none. */
+class Recommended(private val youtube: YouTube, private val other: () -> Pages) : Pages {
+    private var from: Pages? = null
+    override suspend fun next(): List<Item> {
+        from?.let { return it.next() }
+        val own = GroupPages(youtube) { listOf(youtube.recommended()) }
+        val page = attempt { own.next() }.getOrElse { if ((it as? CoreTrouble)?.kind == "offline") throw it else emptyList() }
+        if (page.isNotEmpty()) { from = own; return page }
+        return other().let { val some = it.next(); from = it; some }
+    }
 }
 
 internal fun Group.playable() = items.filter { it.video != null }

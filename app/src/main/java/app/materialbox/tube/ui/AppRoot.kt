@@ -38,6 +38,9 @@ import kotlinx.serialization.Serializable
 @Serializable data object HomeRoute
 @Serializable data object SubscriptionsRoute
 @Serializable data object SearchRoute
+@Serializable data object YouRoute
+/** A playlist, or the history when there's no [id]. */
+@Serializable data class ListRoute(val title: String, val id: String? = null)
 @Serializable data object SettingsRoute
 @Serializable data class ChannelRoute(val id: String, val title: String, val image: String? = null)
 
@@ -52,7 +55,7 @@ private fun BoxScope.Pages() {
     val container = LocalAppContainer.current; val nav = rememberNavController(); val focus = LocalFocusManager.current; val haze = rememberHazeState()
     val state = container.playing.state.collectAsStateWithLifecycle(); val open by remember { derivedStateOf { state.value.item != null } }
     val here = nav.currentBackStackEntryAsState().value?.destination
-    val tab = when { here == null || here.hasRoute<HomeRoute>() -> 0; here.hasRoute<SubscriptionsRoute>() -> 1; here.hasRoute<SearchRoute>() -> 2; else -> -1 }
+    val tab = when { here == null || here.hasRoute<HomeRoute>() -> 0; here.hasRoute<SubscriptionsRoute>() -> 1; here.hasRoute<YouRoute>() -> 2; here.hasRoute<SearchRoute>() -> 3; else -> -1 }
     val bar = if (here?.hasRoute<SettingsRoute>() == true) 0.dp else NavBarSpace
     val play = { v: Item -> focus.clearFocus(); container.playing.open(v) }
     val channel = { c: Channel -> focus.clearFocus(); nav.navigate(ChannelRoute(c.id, c.title, c.image)) { launchSingleTop = true } }
@@ -62,6 +65,8 @@ private fun BoxScope.Pages() {
                 composable<HomeRoute> { HomeScreen(play, onSettings = { nav.navigate(SettingsRoute) { launchSingleTop = true } }) }
                 composable<SubscriptionsRoute> { SubscriptionsScreen(play, channel) }
                 composable<SearchRoute> { SearchScreen(play, channel) }
+                composable<YouRoute> { YouScreen(play, onList = { title, id -> nav.navigate(ListRoute(title, id)) { launchSingleTop = true } }) }
+                composable<ListRoute> { e -> val r = e.toRoute<ListRoute>(); ListScreen(r.title, r.id, play, onBack = { nav.popBackStack() }) }
                 composable<ChannelRoute> { e -> val r = e.toRoute<ChannelRoute>(); ChannelScreen(Channel(r.id, r.title, r.image), play, onBack = { nav.popBackStack() }) }
                 composable<SettingsRoute> { SettingsScreen(onBack = { nav.popBackStack() }) }
             }
@@ -70,7 +75,7 @@ private fun BoxScope.Pages() {
     if (bar > 0.dp) FloatingNavBar(tab, { to ->
         focus.clearFocus()
         // Each tab stays as it was left. The one that's open goes back to its start.
-        nav.navigate(when (to) { 0 -> HomeRoute; 1 -> SubscriptionsRoute; else -> SearchRoute }) { popUpTo(nav.graph.findStartDestination().id) { saveState = true }; launchSingleTop = true; restoreState = true }
+        nav.navigate(when (to) { 0 -> HomeRoute; 1 -> SubscriptionsRoute; 2 -> YouRoute; else -> SearchRoute }) { popUpTo(nav.graph.findStartDestination().id) { saveState = true }; launchSingleTop = true; restoreState = true }
     }, haze, Modifier.align(Alignment.BottomCenter))
-    if (open) PlayerHost(container.playing, container.prefs, container.subscriptions, miniBottom = 12.dp + bar + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(), behind = haze, onChannel = channel)
+    if (open) PlayerHost(container.playing, container.prefs, container.subscriptions, signedIn = container.accounts.me.collectAsStateWithLifecycle().value != null, miniBottom = 12.dp + bar + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(), behind = haze, onChannel = channel)
 }

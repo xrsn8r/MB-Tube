@@ -28,6 +28,8 @@ data class Group(val title: String? = null, val items: List<Item> = emptyList(),
 data class About(
     val title: String? = null, val author: String? = null, val authorImage: String? = null, val description: String? = null,
     val channelId: String? = null, val views: String? = null, val published: String? = null, val likes: String? = null, val subscribers: String? = null, val next: List<Group> = emptyList(),
+    /** 1 for a like, 2 for a dislike. */
+    val liked: Int = 0,
     val upNext: Item? = null, val chapters: List<Chapter> = emptyList(),
 )
 
@@ -44,6 +46,15 @@ data class Video(val id: String, val title: String? = null, val author: String? 
     @Serializable data class Subtitle(val url: String, val name: String? = null, val language: String? = null, val mime: String? = null)
     @Serializable data class Play(val kind: String, val url: String? = null, val manifest: String? = null)
 }
+
+/** An account, or a channel that belongs to it. */
+@Serializable
+data class Account(val name: String = "YouTube", val about: String? = null, val image: String? = null, val on: Boolean = false)
+
+@Serializable data class Code(val code: String)
+@Serializable data class Signing(val waiting: Boolean, val accounts: List<Account> = emptyList())
+/** A playlist a video can be put in; [on] when it's in there. */
+@Serializable data class Save(val id: String, val title: String = "Playlist", val on: Boolean = false)
 
 /** YouTube, as the core tells it. */
 class YouTube(private val core: suspend () -> Core) {
@@ -64,6 +75,27 @@ class YouTube(private val core: suspend () -> Core) {
     /** A channel's picture and how many follow it, which its own page doesn't tell. */
     suspend fun card(id: String, title: String): Item? = search(title).flatMap { it.items }.firstOrNull { it.video == null && it.channel == id }
 
+    // The rest needs an account.
+
+    suspend fun signIn(): String = ask("signIn", Code.serializer()).code
+    suspend fun signing(): Signing = ask("signing", Signing.serializer())
+    suspend fun stopSignIn() { core().call("stopSignIn") }
+    suspend fun accounts(): List<Account> = ask("accounts", ListSerializer(Account.serializer()))
+    suspend fun useAccount(at: Int): List<Account> = ask("useAccount", ListSerializer(Account.serializer()), "at" to JsonPrimitive(at))
+    suspend fun signOut() { core().call("signOut") }
+
+    suspend fun recommended(): Group = ask("recommended", Group.serializer())
+    suspend fun subscriptions(): Group = ask("subscriptions", Group.serializer())
+    suspend fun channels(): Group = ask("channels", Group.serializer())
+    suspend fun history(): Group = ask("history", Group.serializer())
+    suspend fun playlists(): Group = ask("playlists", Group.serializer())
+    suspend fun playlist(id: String): List<Group> = ask("playlist", ListSerializer(Group.serializer()), "id" to JsonPrimitive(id))
+    suspend fun subscribe(id: String, on: Boolean) { core().call("subscribe", "id" to JsonPrimitive(id), "on" to JsonPrimitive(on)) }
+    suspend fun like(id: String, to: Int, from: Int) { core().call("like", "id" to JsonPrimitive(id), "to" to JsonPrimitive(to), "from" to JsonPrimitive(from)) }
+    suspend fun watched(id: String, atMs: Long) { core().call("watched", "id" to JsonPrimitive(id), "atMs" to JsonPrimitive(atMs)) }
+    suspend fun saves(id: String): List<Save> = ask("saves", ListSerializer(Save.serializer()), "id" to JsonPrimitive(id))
+    suspend fun save(id: String, list: String, on: Boolean) { core().call("save", "id" to JsonPrimitive(id), "list" to JsonPrimitive(list), "on" to JsonPrimitive(on)) }
+
     private suspend fun <T> ask(call: String, form: DeserializationStrategy<T>, vararg arguments: Pair<String, JsonElement>): T {
         val answer = core().call(call, *arguments)
         return runCatching { Core.json.decodeFromJsonElement(form, answer) }.getOrElse { throw CoreTrouble("broken", "The core's answer couldn't be read") }
@@ -74,6 +106,8 @@ class YouTube(private val core: suspend () -> Core) {
 fun trouble(e: Throwable): String = when ((e as? CoreTrouble)?.kind) {
     "offline" -> "Can't reach YouTube. Check your connection."
     "sabr" -> "YouTube only offers this video in a format MB Tube can't play yet."
+    "signedOut" -> "You're signed out of YouTube. Sign in again under You."
+    "unknown" -> "This needs a newer YouTube core. Check for one in Settings."
     "unplayable", "empty" -> e.message ?: "This video can't be played"
     else -> "Something went wrong with YouTube. Try again."
 }

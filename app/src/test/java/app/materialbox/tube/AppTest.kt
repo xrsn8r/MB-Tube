@@ -43,10 +43,19 @@ class AppTest {
     private val container get() = (rule.activity.application as TubeApp).container
     private val id = "UC" + "a".repeat(22)
 
+    @Volatile private var entered = false
+    private val told = ArrayList<String>()
+
     @Before fun start() {
         fun v(n: String) = """{"video":"$n","channel":"$id","title":"Video $n","about":"Ivy Lane • 1.2M • 9d ago"}"""
         container.core = { Core(CoreInfo(1, 2, "", "", ""), BiFunction { call, asked ->
             when (call) {
+                "signIn" -> """{"ok":{"code":"QRS TUV WXY"}}"""
+                "signing" -> """{"ok":{"waiting":${!entered},"accounts":[${if (entered) """{"name":"Alex","about":"@alex","on":true}""" else ""}]}}"""
+                "recommended" -> """{"ok":{"items":[${v("for Alex")}]}}"""; "history" -> """{"ok":{"items":[${v("seen before")}]}}"""
+                "playlists" -> """{"ok":{"items":[{"channel":"VLWL","title":"Watch later"}]}}"""; "playlist" -> """{"ok":[{"items":[${v("kept")}]}]}"""
+                "saves" -> """{"ok":[{"id":"WL","title":"Watch later","on":false}]}"""
+                "like", "save" -> { synchronized(told) { told += "$call $asked" }; """{"ok":true}""" }
                 "topic" -> """{"ok":[{"title":"Top","items":[${v("popular " + asked.substringAfter(":\"").substringBefore('"'))}]}]}"""
                 "search" -> """{"ok":[{"title":"Results","items":[{"channel":"$id","title":"Ivy Lane","about":"@ivy • 420K subscribers"},${v("found")}]}]}"""
                 "channel" -> """{"ok":[{"title":"Videos","items":[${v("hers")}]},{"title":"Posts","items":[]}]}"""
@@ -57,6 +66,8 @@ class AppTest {
             }
         }) }
     }
+
+    @org.junit.After fun stop() = rule.runOnUiThread { container.playing.close() }
 
     private fun wait(text: String) = rule.waitUntilAtLeastOneExists(hasText(text), 5_000)
 
@@ -84,5 +95,21 @@ class AppTest {
         rule.onNodeWithContentDescription("Home").performClick(); wait("Video popular news")
         rule.onNodeWithText("Sports").performClick(); wait("Video popular sports"); rule.onNodeWithContentDescription("Settings").performClick(); wait("SponsorBlock")
         assertTrue(rule.onAllNodes(hasContentDescription("Search")).fetchSemanticsNodes().isEmpty())
+    }
+
+    private fun shoot(name: String) { rule.waitForIdle(); System.getenv("MB_SHOTS")?.let { dir -> java.io.File(dir, "tube-$name.png").outputStream().use { o -> rule.onRoot().captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, o) } } }
+
+    @Test fun signsInAndUsesTheAccount() {
+        rule.setContent { CompositionLocalProvider(LocalAppContainer provides container) { TubeTheme { AppRoot() } } }
+        rule.onNodeWithContentDescription("You").performClick(); wait("Sign in to YouTube"); shoot("you-out")
+        rule.onNodeWithText("Sign in").performClick(); wait("QRS TUV WXY"); shoot("you-code")
+        entered = true; rule.waitUntilAtLeastOneExists(hasText("@alex"), 8_000); wait("Video seen before"); wait("Watch later"); shoot("you-in")
+        rule.onNodeWithText("Watch later").performClick(); wait("Video kept"); rule.onNodeWithContentDescription("Back").performClick()
+        rule.onNodeWithContentDescription("Home").performClick(); wait("Video for Alex"); rule.onNodeWithText("Video for Alex").performClick()
+        wait("Like"); rule.onNodeWithText("Like").performClick(); wait("Liked"); shoot("watch-in")
+        rule.onNodeWithText("Save").performClick(); wait("Save to"); rule.onNodeWithText("Watch later").performClick()
+        rule.waitUntil(5_000) { synchronized(told) { told.size == 2 } }
+        assertEquals("""like {"id":"for Alex","to":1,"from":0}""", told[0]); assertEquals("""save {"id":"for Alex","list":"WL","on":true}""", told[1])
+        rule.runOnIdle { container.accounts.signOut() }
     }
 }

@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material.icons.Icons
@@ -82,7 +81,7 @@ fun ChannelScreen(channel: Channel, onVideo: (Item) -> Unit, onBack: () -> Unit)
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun ChannelPage(channel: Channel, s: ChannelState, part: Int, videos: StreamState, following: Boolean, watched: Map<String, Prefs.Place>, onFollow: () -> Unit, onPart: (Int) -> Unit, onMore: () -> Unit, onAgain: () -> Unit, onVideo: (Item) -> Unit, onBack: () -> Unit) = Column(Modifier.fillMaxSize().statusBarsPadding()) {
+internal fun ChannelPage(channel: Channel, s: ChannelState, part: Int, videos: StreamState, following: Boolean, watched: Map<String, Prefs.Place>, onFollow: () -> Unit, onPart: (Int) -> Unit, onMore: () -> Unit, onAgain: () -> Unit, onVideo: (Item) -> Unit, onBack: () -> Unit) = GlassPage({
     Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = Edge, top = 12.dp, bottom = 4.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         IconButton(onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
         Face(channel.title, channel.image, 56.dp)
@@ -93,12 +92,13 @@ internal fun ChannelPage(channel: Channel, s: ChannelState, part: Int, videos: S
         FollowButton(following, onFollow)
     }
     if (s.parts.size > 1) Picks(s.parts.map { it.title!! }, part, onPart)
+}) { top ->
     val list = remember(part) { LazyListState() }
     WhenNearEnd(list, videos.videos.size, onMore)
     when {
         s.trouble != null -> Problem(s.trouble, onAgain = onAgain)
         videos.videos.isEmpty() -> Box(Modifier.fillMaxSize(), Alignment.Center) { LoadingIndicator() }
-        else -> LazyColumn(Modifier.fillMaxSize(), list, contentPadding = bottomPadding(), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        else -> LazyColumn(Modifier.fillMaxSize(), list, contentPadding = pagePadding(top), verticalArrangement = Arrangement.spacedBy(20.dp)) {
             videoCards(videos.videos, watched, onVideo)
             if (videos.loading) item("loading") { Box(Modifier.fillMaxWidth().padding(16.dp), Alignment.Center) { LoadingIndicator() } }
         }

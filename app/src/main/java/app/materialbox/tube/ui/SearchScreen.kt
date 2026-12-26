@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -104,8 +103,7 @@ fun SearchScreen(onVideo: (Item) -> Unit, onChannel: (Channel) -> Unit) {
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun Search(s: SearchState, onType: (String) -> Unit, onSearch: (String) -> Unit, onMore: () -> Unit, watched: Map<String, Prefs.Place>, onVideo: (Item) -> Unit, onChannel: (Channel) -> Unit) = Column(Modifier.fillMaxSize().statusBarsPadding()) {
-    val focus = LocalFocusManager.current
+internal fun Search(s: SearchState, onType: (String) -> Unit, onSearch: (String) -> Unit, onMore: () -> Unit, watched: Map<String, Prefs.Place>, onVideo: (Item) -> Unit, onChannel: (Channel) -> Unit) { val focus = LocalFocusManager.current; GlassPage({
     Text("Search", Modifier.padding(start = Edge, top = 16.dp), style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.onBackground)
     TextField(
         s.text, onType, Modifier.fillMaxWidth().padding(horizontal = Edge, vertical = 12.dp), singleLine = true, shape = CircleShape,
@@ -114,10 +112,11 @@ internal fun Search(s: SearchState, onType: (String) -> Unit, onSearch: (String)
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { focus.clearFocus(); onSearch(s.text) }),
         colors = TextFieldDefaults.colors(focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent, focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh, unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
     )
+}) { top ->
     val list = rememberLazyListState()
     LaunchedEffect(s.more) { if (s.more != null) snapshotFlow { list.layoutInfo.run { totalItemsCount > 0 && (visibleItemsInfo.lastOrNull()?.index ?: 0) >= totalItemsCount - 6 } }.collect { if (it) onMore() } }
     when {
-        s.results != null -> LazyColumn(Modifier.fillMaxSize(), list, contentPadding = bottomPadding(), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        s.results != null -> LazyColumn(Modifier.fillMaxSize(), list, contentPadding = pagePadding(top), verticalArrangement = Arrangement.spacedBy(20.dp)) {
             items(s.channels, { "channel " + it.channel }) { c -> ChannelRow(c) { onChannel(Channel(c.channel!!, c.title, c.image)) } }
             videoCards(s.results, watched, onVideo)
             if (s.loading) item("loading") { Box(Modifier.fillMaxWidth().padding(16.dp), Alignment.Center) { LoadingIndicator() } }
@@ -125,7 +124,7 @@ internal fun Search(s: SearchState, onType: (String) -> Unit, onSearch: (String)
         }
         s.loading -> Box(Modifier.fillMaxSize(), Alignment.Center) { LoadingIndicator() }
         s.trouble != null -> Problem(s.trouble) { onSearch(s.text) }
-        s.tags.isNotEmpty() -> LazyColumn(Modifier.fillMaxSize(), contentPadding = bottomPadding()) {
+        s.tags.isNotEmpty() -> LazyColumn(Modifier.fillMaxSize(), contentPadding = pagePadding(top)) {
             items(s.tags) { tag ->
                 Row(Modifier.fillMaxWidth().clickable { focus.clearFocus(); onSearch(tag) }.padding(horizontal = Edge + 16.dp, vertical = 14.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
                     Icon(Icons.Rounded.Search, null, tint = MaterialTheme.colorScheme.onSurfaceVariant); Text(tag, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -134,7 +133,7 @@ internal fun Search(s: SearchState, onType: (String) -> Unit, onSearch: (String)
         }
         else -> Box(Modifier.fillMaxSize().padding(Edge), Alignment.Center) { Text("Find something to watch", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
-}
+} }
 
 @Composable
 private fun ChannelRow(c: Item, onClick: () -> Unit) = Row(Modifier.fillMaxWidth().padding(horizontal = Edge).clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.surfaceContainerHigh).clickable(onClick = onClick).padding(16.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {

@@ -1,5 +1,11 @@
 package app.materialbox.tube
 
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import app.materialbox.tube.data.Watching
+import app.materialbox.tube.data.Accounts
 import android.app.Application
 import app.materialbox.tube.core.Core
 import app.materialbox.tube.core.Cores
@@ -39,9 +45,13 @@ class AppContainer(app: Application) {
     val prefs = Prefs(app)
     /** Videos that were watched, the last one first. */
     val history = Kept(File(app.filesDir, "history.json"), ListSerializer(Item.serializer()), emptyList(), scope)
-    val subscriptions = Subscriptions(app.filesDir, youtube, scope)
-    val playing = Playing(app, youtube, http, prefs, scope) { v -> if (history.state.value.firstOrNull()?.video != v.video) history.change { l -> (listOf(v) + l.filter { it.video != v.video }).take(300) } }
+    val accounts = Accounts(app.filesDir, youtube, scope)
+    val subscriptions = Subscriptions(app.filesDir, youtube, scope, accounts.me)
+    private val watching = Watching(youtube, scope) { accounts.me.value != null && prefs.choices.value.history }
+    val playing = Playing(app, youtube, http, prefs, scope, watching::reached) { v -> if (history.state.value.firstOrNull()?.video != v.video) history.change { l -> (listOf(v) + l.filter { it.video != v.video }).take(300) } }
     val updates = Updates(app, http, scope)
+
+    init { scope.launch { accounts.me.map { it?.name to it?.about }.distinctUntilChanged().drop(1).collect { subscriptions.changed() } } }
 }
 
 /** runCatching that lets a cancelled coroutine end. */

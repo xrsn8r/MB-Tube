@@ -3,6 +3,12 @@ package app.materialbox.tube
 import app.materialbox.tube.core.Core
 import app.materialbox.tube.core.CoreInfo
 import app.materialbox.tube.data.Channel
+import app.materialbox.tube.ui.page
+import app.materialbox.tube.player.leftAt
+import app.materialbox.tube.data.Watching
+import app.materialbox.tube.data.Recommended
+import app.materialbox.tube.data.Accounts
+import app.materialbox.tube.data.Account
 import app.materialbox.tube.data.ForYou
 import app.materialbox.tube.data.GroupPages
 import app.materialbox.tube.data.Item
@@ -69,5 +75,62 @@ class FeedsTest {
         assertEquals("TED-Ed · 736.6K views · 4 days ago", Item("a", title = "", about = "TED-Ed • 736.6K • Tue Dec 22 2026", published = day).line(5 * day + 1))
         assertEquals("CNN · 862 watching", Item("a", title = "", about = "CNN     862 watching").line()); assertEquals("Ivy Lane · 1.2M views · 9d ago", Item("a", title = "", about = "Ivy Lane \u2022 1.2M \u2022 9d ago").line())
         assertEquals(null, Item("a", title = "", about = " ").line()); assertEquals("Ivy Lane", Item("a", title = "", about = "Ivy Lane").line())
+    }
+
+    @Test fun signingInWaitsForTheCode() = runTest {
+        var turn = 0; var entered = false; val folder = java.nio.file.Files.createTempDirectory("tube").toFile()
+        val a = Accounts(folder, youtube { call, _ -> when (call) {
+            "signIn" -> """{"ok":{"code":"ABC DEF GHI"}}"""
+            // Offline for a moment, then waiting until the code is entered.
+            "signing" -> when { ++turn == 1 -> offline; !entered -> """{"ok":{"waiting":true,"accounts":[]}}"""; else -> """{"ok":{"waiting":false,"accounts":[{"name":"Alex","about":"@alex","on":false},{"name":"Ivy Lane","on":true}]}}""" }
+            else -> """{"ok":true}"""
+        } }, backgroundScope)
+        a.start(); waitFor { a.signIn.value.code == "ABC DEF GHI" }
+        assertEquals(null, a.me.value); waitFor { turn > 2 }; entered = true; waitFor { a.me.value?.name == "Ivy Lane" }; waitFor { a.signIn.value == app.materialbox.tube.data.SignIn() }
+        a.signOut(); waitFor { a.me.value == null }; waitFor { synchronized(asked) { "signOut " in asked } }
+    }
+
+    @Test fun aCodeThatRanOutSaysSo() = runTest {
+        val a = Accounts(java.nio.file.Files.createTempDirectory("tube").toFile(), youtube { call, _ -> if (call == "signIn") """{"ok":{"code":"X"}}""" else """{"ok":{"waiting":false,"accounts":[]}}""" }, backgroundScope)
+        a.start(); waitFor { a.signIn.value.trouble != null }; assertEquals(null, a.signIn.value.code)
+    }
+
+    /** The core answers on a thread of its own, so both clocks have to go on. */
+    private suspend fun kotlinx.coroutines.test.TestScope.waitFor(what: () -> Boolean) { repeat(400) { if (what()) return; testScheduler.advanceTimeBy(100); testScheduler.runCurrent(); kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Thread.sleep(5) } }; org.junit.Assert.fail("Never happened after ${synchronized(asked) { asked.toList() }}") }
+
+    @Test fun recommendationsFallBackToTheAppsOwn() = runTest {
+        val own = app.materialbox.tube.data.Pages { listOf(Item("own", title = "")) }
+        assertEquals("theirs", Recommended(youtube { _, _ -> """{"ok":{"items":${items("theirs")}}}""" }) { own }.next().single().video)
+        assertEquals("own", Recommended(youtube { _, _ -> """{"ok":{"items":[]}}""" }) { own }.next().single().video)
+        assertEquals("own", Recommended(youtube { _, _ -> """{"error":{"kind":"empty","message":"x"}}""" }) { own }.next().single().video)
+        assertTrue(runCatching { Recommended(youtube { _, _ -> offline }) { own }.next() }.isFailure)
+    }
+
+    @Test fun theAccountsChannelsReplaceThePhones() = runTest {
+        val me = kotlinx.coroutines.flow.MutableStateFlow<Account?>(null); var fails = false
+        val s = Subscriptions(java.nio.file.Files.createTempDirectory("tube").toFile(), youtube { call, _ -> when (call) {
+            "subscriptions" -> """{"ok":{"items":${items("s1", "s2")},"list":"9"}}"""; "more" -> """{"ok":{"items":${items("s2", "s3")}}}"""
+            "channels" -> """{"ok":{"items":[{"channel":"FEall","title":"All"},{"channel":"$two","title":"Paper Harbour"}]}}"""
+            else -> if (fails) offline else """{"ok":true}"""
+        } }, backgroundScope, me)
+        s.add(listOf(Channel(one, "Ivy Lane"))); waitFor { s.all.value.map { it.id } == listOf(one) }
+        me.value = Account("Alex", on = true); s.changed(); waitFor { s.all.value.map { it.id } == listOf(two) }; waitFor { s.news.value.videos.map { it.video } == listOf("s1", "s2") }; waitFor { !s.state.value.loading }
+        s.more(); waitFor { s.news.value.videos.map { it.video } == listOf("s1", "s2", "s3") }
+        s.toggle(Channel(one, "Ivy Lane")); waitFor { synchronized(asked) { "subscribe $one" in asked } }; assertTrue(s.has(one))
+        fails = true; s.toggle(Channel(two, "Paper Harbour")); assertTrue(!s.has(two)); waitFor { s.has(two) }
+        me.value = null; s.changed(); waitFor { s.all.value.map { it.id } == listOf(one) }; assertTrue(s.news.value.videos.isEmpty())
+    }
+
+    @Test fun historyIsToldNowAndThen() = runTest {
+        var on = true; val w = Watching(youtube { _, _ -> """{"ok":true}""" }, backgroundScope) { on }
+        w.reached("a", 15_000); w.reached("a", 30_000); w.reached("b", 12_000); waitFor { synchronized(asked) { asked.size == 2 } }
+        assertEquals(listOf("watched a", "watched b"), synchronized(asked) { asked.toList() })
+        w.reached("b", 12_500); on = false; w.reached("b", 90_000); repeat(700) { testScheduler.advanceTimeBy(100); testScheduler.runCurrent() }
+        assertEquals(2, synchronized(asked) { asked.size })
+    }
+
+    @Test fun carriesOnFromAnotherDevice() {
+        assertEquals(30_000L, Item("a", title = "", durationMs = 100_000, watched = 30).leftAt()); assertEquals(0L, Item("a", title = "", durationMs = 100_000, watched = 97).leftAt()); assertEquals(0L, Item("a", title = "").leftAt())
+        assertEquals("VLWL", Item(playlist = "WL", title = "").page); assertEquals("VLPL1", Item(channel = "VLPL1", title = "").page); assertEquals(null, Item(channel = one, title = "").page)
     }
 }

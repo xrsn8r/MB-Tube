@@ -42,6 +42,26 @@ class EntryTest {
         println("video " + ask("video", "id" to "aqz-KE-bpKQ").toString().take(900))
     }
 
+    @Test fun accountCallsNeedAnAccount() {
+        assertEquals(0, ask("accounts").getJSONArray("ok").length())
+        for (call in listOf("recommended", "subscriptions", "channels", "history", "playlists")) assertEquals(call, "signedOut", ask(call).getJSONObject("error").getString("kind"))
+        assertEquals("signedOut", ask("like", "id" to "a", "to" to 1, "from" to 0).getJSONObject("error").getString("kind"))
+        assertEquals("signedOut", ask("subscribe", "id" to "a", "on" to true).getJSONObject("error").getString("kind"))
+        assertTrue(ask("signOut").getBoolean("ok"))
+        assertTrue(refused(IllegalStateException(RuntimeException("{\"error\": \"invalid_grant\"}")))); assertTrue(!refused(IOException("reset")))
+    }
+
+    @Test fun getsASignInCode() {
+        assumeTrue(System.getenv("MB_LIVE") != null)
+        // The code comes by way of the main thread, which is this one.
+        val asked = java.util.concurrent.CompletableFuture.supplyAsync { ask("signIn") }
+        while (!asked.isDone) { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); Thread.sleep(20) }
+        val got = asked.get(); println("SIGNIN " + got.toString().replace(Regex("[A-Z0-9]"), "X"))
+        assertTrue(got.getJSONObject("ok").getString("code").length > 8)
+        ask("signing").getJSONObject("ok").let { assertTrue(it.getBoolean("waiting")); assertEquals(0, it.getJSONArray("accounts").length()) }
+        ask("stopSignIn"); assertTrue(!ask("signing").getJSONObject("ok").getBoolean("waiting"))
+    }
+
     @Test fun findsPagesOnYouTube() {
         assumeTrue(System.getenv("MB_LIVE") != null)
         fun tell(call: String, vararg a: Pair<String, Any>) {
