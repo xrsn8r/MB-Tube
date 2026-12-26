@@ -130,3 +130,5 @@ internal fun Modifier.excludeFromBackGesture(bandPx: Float): Modifier = systemGe
 internal const val COMMIT_FRACTION = 0.3f
 /** A fling faster than this (dp per second) commits regardless of distance. */
 internal val FLING_VELOCITY = 900.dp
+/** Less for the way into fullscreen: the picture is at the top, with little room above it. */
+internal val FLING_UP_VELOCITY = 500.dp

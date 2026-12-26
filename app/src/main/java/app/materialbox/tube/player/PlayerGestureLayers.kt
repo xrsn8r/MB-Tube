@@ -196,6 +196,7 @@ internal fun MiniPlayerGestures(playing: Playing, motion: PlayerMotion, onExit: 
 internal fun WatchViewGestures(playing: Playing, motion: PlayerMotion, ui: PlayerUi) {
     val drag = remember { DragHolder() }
     val flingPx = with(LocalDensity.current) { FLING_VELOCITY.toPx() }
+    val upPx = with(LocalDensity.current) { FLING_UP_VELOCITY.toPx() }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         // The box resizes while the player moves with the finger: read its width live
         // rather than restarting the gesture on it.
@@ -228,7 +229,7 @@ internal fun WatchViewGestures(playing: Playing, motion: PlayerMotion, ui: Playe
                             val commit = velocity.y > flingPx || (motion.mini.value > COMMIT_FRACTION && velocity.y > -flingPx)
                             if (commit) motion.toMini() else motion.scope.launch { motion.mini.animateTo(0f, spring(stiffness = Spring.StiffnessMedium)) }
                         } else {
-                            val commit = velocity.y < -flingPx || (motion.expand.value > COMMIT_FRACTION && velocity.y < flingPx)
+                            val commit = velocity.y < -upPx || (motion.expand.value > COMMIT_FRACTION && velocity.y < flingPx)
                             motion.scope.launch {
                                 if (commit) {
                                     motion.expand.animateTo(1f, tween(140))
