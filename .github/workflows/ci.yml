@@ -38,6 +38,10 @@ jobs:
         run: bash scripts/check-release-apk.sh
 
   emulator:
+    strategy:
+      fail-fast: false
+      matrix:
+        try: [1, 2, 3]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -67,12 +71,12 @@ jobs:
           arch: x86_64
           target: google_apis
           disable-animations: true
-          script: ./gradlew :app:connectedDebugAndroidTest -Pemulator; r=$?; mkdir -p shots; for f in $(adb shell ls /data/local/tmp | tr -d "\r" | grep shot-); do adb pull /data/local/tmp/$f shots/ || true; done; adb logcat -d -s RealCoreTest:I PlaybackTest:I AndroidRuntime:E | tail -60; exit $r
+          script: ./gradlew :app:connectedDebugAndroidTest -Pemulator; r=$?; mkdir -p shots; for f in $(adb shell ls /data/local/tmp | tr -d "\r" | grep shot-); do adb pull /data/local/tmp/$f shots/ || true; done; adb logcat -d -s RealCoreTest:I PlaybackTest:I TestRunner:V AndroidRuntime:E | tail -150; exit $r
 
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: shots
+          name: shots-${{ matrix.try }}
           path: shots
           if-no-files-found: ignore
           retention-days: 7
