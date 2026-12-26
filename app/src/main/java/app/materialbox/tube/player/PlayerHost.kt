@@ -168,7 +168,7 @@ internal fun PlayerHost(playing: Playing, prefs: Prefs, subscriptions: Subscript
                     alpha = 1f - (abs(motion.dismissX.value) / size.width.coerceAtLeast(1f)).coerceIn(0f, 0.8f)
                 }
                 .shadow(8.dp * m, shape).clip(shape)
-                .then(if (glass && m > 0f) Modifier.hazeBlur(HazeInput.Sources(behind), HazeMaterials.thin(colors.surfaceContainerHigh)) else Modifier)
+                .then(if (glass && m > 0f) Modifier.hazeBlur(HazeInput.Sources(behind), HazeMaterials.thin(app.materialbox.tube.ui.glassTint())) else Modifier)
                 .background(lerp(Color.Black, if (glass) Color.Transparent else colors.surfaceContainerHigh, m))
                 .then(if (m > 0f) Modifier.border(1.dp, colors.onSurface.copy(alpha = 0.22f * m), shape) else Modifier)
                 .graphicsLayer {

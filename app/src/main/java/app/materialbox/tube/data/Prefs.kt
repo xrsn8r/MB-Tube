@@ -5,6 +5,9 @@ import androidx.core.content.edit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
+/** Light or dark. */
+enum class Look(val label: String) { SYSTEM("System"), LIGHT("Light"), DARK("Dark") }
+
 /** What a playing video does when you leave the app. */
 enum class Leaving(val label: String) { PICTURE("Small window"), SOUND("Sound only"), PAUSE("Pause") }
 
@@ -31,6 +34,7 @@ data class Choices(
     val subtitles: String? = null,
     /** Watched videos go into the account's own history too. */
     val history: Boolean = true,
+    val look: Look = Look.SYSTEM, /** Real black when it's dark. */ val black: Boolean = false,
 )
 
 /** How the player behaves, and how far each video was watched. */
@@ -46,6 +50,7 @@ class Prefs(context: Context) {
         kept.edit {
             putBoolean("autoplay", c.autoplay); putString("leaving", c.leaving.name); putInt("quality", c.quality); putBoolean("glow", c.glow)
             putString("skipping", c.skipping.name); putStringSet("parts", c.parts.map { it.id }.toSet()); putString("subtitles", c.subtitles); putBoolean("history", c.history)
+            putString("look", c.look.name); putBoolean("black", c.black)
         }
     }
 
@@ -53,7 +58,7 @@ class Prefs(context: Context) {
         Choices(
             kept.getBoolean("autoplay", d.autoplay), Leaving.entries.firstOrNull { it.name == kept.getString("leaving", null) } ?: d.leaving, kept.getInt("quality", d.quality), kept.getBoolean("glow", d.glow),
             Skipping.entries.firstOrNull { it.name == kept.getString("skipping", null) } ?: d.skipping, kept.getStringSet("parts", null)?.mapNotNull(Part::of)?.toSet() ?: d.parts, kept.getString("subtitles", null),
-            kept.getBoolean("history", d.history),
+            kept.getBoolean("history", d.history), Look.entries.firstOrNull { it.name == kept.getString("look", null) } ?: d.look, kept.getBoolean("black", d.black),
         )
     }
 

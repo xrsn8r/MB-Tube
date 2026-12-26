@@ -1,5 +1,7 @@
 package app.materialbox.tube
 
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.test.performTouchInput
 import app.materialbox.tube.data.Channel
 import app.materialbox.tube.data.NewsState
 import app.materialbox.tube.ui.Search
@@ -226,6 +228,26 @@ class ScreensTest {
         assertEquals("Can't reach YouTube. Check your connection.", trouble(e))
         assertEquals("broken", (runCatching { youtube("""{"ok":{"nothing":1}}""").video("a") }.exceptionOrNull() as CoreTrouble).kind)
         assertEquals("1:02:03", clock(3_723_000)); assertEquals("0:09", clock(9_000))
+    }
+
+    /** Black in the dark, but never in the light. */
+    @Test fun pureBlackIsBlack() {
+        val look = androidx.compose.runtime.mutableStateOf(app.materialbox.tube.data.Look.SYSTEM); var back = Color.Red
+        rule.setContent { TubeTheme(look.value, pureBlack = true) { back = MaterialTheme.colorScheme.background; Box(Modifier.background(back)) { Settings(Choices(look = look.value, black = true), {}, CoresState(), false, UpdateState.UpToDate, {}, {}, {}, {}, {}, {}, 3) {} } } }
+        shoot("settings-black"); assertEquals(Color.Black, back); rule.onNodeWithText("Pure black").assertIsDisplayed()
+        look.value = app.materialbox.tube.data.Look.LIGHT; rule.waitForIdle(); assertTrue(back != Color.Black); rule.onNodeWithText("Used with the dark theme").assertIsDisplayed()
+        look.value = app.materialbox.tube.data.Look.DARK; rule.waitForIdle(); assertEquals(Color.Black, back)
+    }
+
+    /** The channel and the description stay; the comments go with what's below them. */
+    @Test fun commentsScrollAway() {
+        val youtube = YouTube { app.materialbox.tube.core.Core(app.materialbox.tube.core.CoreInfo(1, 2, "", "", ""), BiFunction { _, _ -> """{"ok":{"items":[{"id":"1","author":"@ivylane","text":"I could watch this all day."}]}}""" }) }
+        val comments = app.materialbox.tube.data.Comments(youtube, kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main), "k")
+        val more = state.copy(about = state.about!!.copy(next = listOf(Group(items = (1..9).map { Item("v$it", title = "Boat number $it") }))))
+        rule.setContent { TubeTheme(pureBlack = true) { Column(Modifier.background(MaterialTheme.colorScheme.background)) { Player(more, true, Modifier.fillMaxWidth().aspectRatio(16f / 9)); WatchPage(more, emptyMap(), {}, {}, {}, {}, following = false, comments = comments) } } }
+        rule.onNodeWithText("Comments").assertIsDisplayed()
+        rule.onNodeWithText("Comments").performTouchInput { swipeUp(startY = centerY, endY = centerY - 900f, durationMillis = 400) }
+        rule.waitForIdle(); shoot("watch-black"); rule.onNodeWithText("Comments").assertDoesNotExist(); rule.onNodeWithText("Subscribe").assertIsDisplayed(); rule.onNodeWithText("Two hundred pieces", substring = true).assertIsDisplayed()
     }
 
     @Test fun picturesGoOnBehindTheHeader() {

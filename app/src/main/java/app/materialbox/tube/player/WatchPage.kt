@@ -1,6 +1,9 @@
 package app.materialbox.tube.player
 
 import android.content.Intent
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -78,8 +81,9 @@ import dev.chrisbanes.haze.blur.materials.HazeMaterials
 import kotlin.math.roundToInt
 
 /**
- * Everything below the player. What the video is, what can be done with it and its comments stay put; the channel, the
- * description and what to watch next scroll under them. In a [low] window all of it scrolls.
+ * Everything below the player. What the video is, what can be done with it, its channel and its description stay put; the
+ * comments and what to watch next scroll under them. Opened comments take the place of everything but the title and the
+ * buttons. In a [low] window all of it scrolls.
  */
 @Composable
 internal fun WatchPage(
@@ -98,10 +102,11 @@ internal fun WatchPage(
     val card = @Composable { size: Modifier -> comments?.let { CommentsCard(it, reading, onRead, size.padding(horizontal = Edge)) } }
     Column(modifier.fillMaxSize()) {
         if (!low) head()
-        if (!low || reading) card(if (reading) Modifier.weight(1f, fill = false) else Modifier)
-        if (!reading) LazyColumn(Modifier.fillMaxWidth().weight(1f), list, contentPadding = PaddingValues(top = if (low) 0.dp else 16.dp, bottom = bottomPadding().calculateBottomPadding()), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-            if (low) item("head") { Column { head(); card(Modifier) } }
-            if (s.about != null) item("about") { About(s, following, onFollow, onChannel) }
+        if (!low && !reading && s.about != null) { About(s, following, onFollow, onChannel); Spacer(Modifier.height(Gap)) }
+        if (reading) card(Modifier.weight(1f, fill = false))
+        if (!reading) LazyColumn(Modifier.fillMaxWidth().weight(1f), list, contentPadding = PaddingValues(bottom = bottomPadding().calculateBottomPadding()), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+            if (low) item("head") { Column { head(); if (s.about != null) About(s, following, onFollow, onChannel) } }
+            if (comments != null) item("comments") { card(Modifier) }
             val next = videos(s.about?.next.orEmpty())
             if (next.isNotEmpty()) item("next") { Text("Up next", Modifier.padding(horizontal = Edge), style = MaterialTheme.typography.titleLarge) }
             videoCards(next, watched, onVideo)
@@ -144,7 +149,7 @@ private fun About(s: PlayState, following: Boolean?, onFollow: () -> Unit, onCha
     if (!a.description.isNullOrBlank()) {
         var open by remember(s.item?.video) { mutableStateOf(false) }
         Text(
-            a.description, Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(watchSurface()).clickable(onClickLabel = if (open) "Show less" else "Show more") { open = !open }.padding(16.dp).animateContentSize(),
+            a.description, Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(watchSurface()).clickable(onClickLabel = if (open) "Show less" else "Show more") { open = !open }.animateContentSize().then(if (open) Modifier.heightIn(max = 280.dp).verticalScroll(rememberScrollState()) else Modifier).padding(16.dp),
             MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium, maxLines = if (open) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis,
         )
     }
@@ -154,6 +159,9 @@ private fun About(s: PlayState, following: Boolean?, onFollow: () -> Unit, onCha
 private fun Pill(icon: ImageVector, label: String, on: Boolean = false, /** What it does, when [label] doesn't say. */ says: String? = null, onClick: () -> Unit) = Surface(onClick, shape = CircleShape, color = if (on) MaterialTheme.colorScheme.secondaryContainer else watchSurface(), contentColor = if (on) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface) {
     Row(Modifier.height(40.dp).padding(start = 12.dp, end = 16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Icon(icon, says, Modifier.size(20.dp)); Text(label, style = MaterialTheme.typography.labelLarge) }
 }
+
+/** Between what stays put and what scrolls away under it. */
+private val Gap = 12.dp
 
 /** What comes next, over the fullscreen picture, which keeps playing. */
 @Composable

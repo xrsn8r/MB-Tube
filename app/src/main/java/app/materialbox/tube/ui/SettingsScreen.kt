@@ -41,6 +41,7 @@ import app.materialbox.tube.BuildConfig
 import app.materialbox.tube.core.CoresState
 import app.materialbox.tube.data.Choices
 import app.materialbox.tube.data.Leaving
+import app.materialbox.tube.data.Look
 import app.materialbox.tube.data.Part
 import app.materialbox.tube.data.Skipping
 import app.materialbox.tube.player.sizeName
@@ -64,6 +65,10 @@ internal fun Settings(choices: Choices, onChange: (Choices.() -> Choices) -> Uni
     GlassPage({
         Row(Modifier.padding(top = 12.dp, start = 4.dp), verticalAlignment = Alignment.CenterVertically) { IconButton(onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }; Text("Settings", style = MaterialTheme.typography.headlineLarge) }
     }) { top -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(pagePadding(top))) {
+        Card("Look") {
+            Ask("Theme") { Look.entries.forEach { Chip(it.label, choices.look == it) { onChange { copy(look = it) } } } }
+            Switched("Pure black", if (choices.look == Look.LIGHT) "Used with the dark theme" else "A real black background whenever it's dark. Saves battery on OLED screens.", choices.black) { onChange { copy(black = it) } }
+        }
         Card("Player") {
             Ask("Largest picture") { listOf(480, 720, 1080, 1440, 2160).forEach { Chip(sizeName(it), choices.quality == it) { onChange { copy(quality = it) } } } }
             Ask("When you leave the app") { Leaving.entries.forEach { Chip(it.label, choices.leaving == it) { onChange { copy(leaving = it) } } } }

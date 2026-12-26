@@ -26,6 +26,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import app.materialbox.tube.R
+import app.materialbox.tube.data.Look
 
 val LocalAppContainer = staticCompositionLocalOf<AppContainer> { error("AppContainer not provided") }
 
@@ -35,10 +36,11 @@ val LocalAppContainer = staticCompositionLocalOf<AppContainer> { error("AppConta
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun TubeTheme(content: @Composable () -> Unit) {
-    val dark = isSystemInDarkTheme()
-    val colors = systemColors(dark).let { if (dark) it.standardDark() else it }
-    CompositionLocalProvider(LocalDarkTheme provides dark) {
+fun TubeTheme(look: Look = Look.SYSTEM, /** Real black behind everything whenever it's dark. */ pureBlack: Boolean = false, content: @Composable () -> Unit) {
+    val dark = when (look) { Look.SYSTEM -> isSystemInDarkTheme(); Look.LIGHT -> false; Look.DARK -> true }
+    val black = dark && pureBlack
+    val colors = systemColors(dark).let { if (black) it.pureBlack() else if (dark) it.standardDark() else it }
+    CompositionLocalProvider(LocalDarkTheme provides dark, LocalPureBlack provides black) {
         MaterialExpressiveTheme(
             colorScheme = colors,
             motionScheme = MotionScheme.expressive(),
@@ -52,6 +54,34 @@ fun TubeTheme(content: @Composable () -> Unit) {
 
 /** Whether the app is currently dark. Use this, not isSystemInDarkTheme(). */
 val LocalDarkTheme = staticCompositionLocalOf { false }
+
+/** Whether it's dark with a real black background. */
+val LocalPureBlack = staticCompositionLocalOf { false }
+
+/** The colour of the glass bars. On black they need a lighter one to stand out. */
+@Composable
+internal fun glassTint(): Color = MaterialTheme.colorScheme.run { if (LocalPureBlack.current) surfaceContainerHighest else surfaceContainerHigh }
+
+/**
+ * AMOLED variant of a dark scheme: true black behind everything, with cards and controls in the same
+ * few steps of grey on every screen (the wallpaper's own are too close to black to see).
+ */
+fun ColorScheme.pureBlack(): ColorScheme {
+    val tone = tones()
+    return copy(
+        background = Color.Black,
+        surface = Color.Black,
+        surfaceDim = Color.Black,
+        surfaceContainerLowest = Color.Black,
+        surfaceContainerLow = tone(6.0),
+        surfaceContainer = tone(8.0),
+        surfaceContainerHigh = tone(11.0),
+        surfaceContainerHighest = tone(16.0),
+        surfaceBright = tone(20.0),
+        surfaceVariant = tone(16.0),
+        inverseOnSurface = Color.Black,
+    )
+}
 
 /** Greys with a hint of this scheme's own hue, by lightness (0 to 100). */
 private fun ColorScheme.tones(): (Double) -> Color {

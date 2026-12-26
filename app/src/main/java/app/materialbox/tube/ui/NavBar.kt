@@ -112,7 +112,7 @@ private fun RoundButton(label: String, icon: ImageVector, on: Boolean, haze: Haz
 /** Glass on Android 16 and later, a see-through surface before that and in Battery Saver. */
 @Composable
 private fun Modifier.frosted(haze: HazeState): Modifier {
-    val tint = MaterialTheme.colorScheme.surfaceContainerHigh; val base = clip(CircleShape)
+    val tint = glassTint(); val base = clip(CircleShape)
     return (if (Build.VERSION.SDK_INT >= 36 && !rememberPowerSave()) base.hazeBlur(HazeInput.Sources(haze), HazeMaterials.thin(tint)) else base.background(tint.copy(alpha = 0.94f)))
         .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.22f), CircleShape)
 }

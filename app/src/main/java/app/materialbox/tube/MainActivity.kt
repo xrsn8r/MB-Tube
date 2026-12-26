@@ -8,6 +8,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.materialbox.tube.ui.AppRoot
 import app.materialbox.tube.ui.LocalAppContainer
 import app.materialbox.tube.ui.LocalDarkTheme
@@ -21,7 +23,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             CompositionLocalProvider(LocalAppContainer provides container) {
-                TubeTheme {
+                val choices by container.prefs.choices.collectAsStateWithLifecycle()
+                TubeTheme(choices.look, choices.black) {
                     val dark = LocalDarkTheme.current
                     LaunchedEffect(dark) {
                         val style = if (dark) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)

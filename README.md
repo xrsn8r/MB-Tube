@@ -6,6 +6,7 @@ YouTube for Android in the MaterialBox style. It's early: downloads aren't there
 - **Your account:** sign in with a code on YouTube's own page, so the app never sees a password. That brings your recommendations, subscriptions, playlists and history, and lets you like and save videos. It's optional.
 - **Subscriptions:** follow channels without an account too. They stay on the phone, and can be brought over from Google Takeout or NewPipe. New videos are marked with a dot, and can be narrowed to today, Shorts or live ones.
 - **Comments:** read them and their replies right under the video, while it keeps playing.
+- **Your look:** follow the system, or stay light or dark, with a pure black background for OLED screens.
 - **Player:** swipe down for a small player, up for fullscreen, sideways to seek. Double tap jumps 10 seconds, holding plays at double speed, and the sides of a fullscreen video change brightness and volume.
 - **Outside the app:** a small window or just the sound, with controls in the notification.
 - **SponsorBlock:** skips the parts you choose, or offers a button.
