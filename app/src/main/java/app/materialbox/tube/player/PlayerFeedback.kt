@@ -103,10 +103,10 @@ internal fun Modifier.levelDrag(
 }
 
 @Composable
-internal fun FeedbackBubble(feedback: GestureFeedback, modifier: Modifier = Modifier) {
+internal fun FeedbackBubble(feedback: GestureFeedback, haze: HazeState, modifier: Modifier = Modifier) {
     Column(
         modifier
-            .background(Color.Black.copy(alpha = 0.65f), MaterialTheme.shapes.large)
+            .glass(haze, MaterialTheme.shapes.large)
             .padding(horizontal = 24.dp, vertical = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),

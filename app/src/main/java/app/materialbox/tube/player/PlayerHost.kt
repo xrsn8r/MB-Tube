@@ -228,7 +228,7 @@ internal fun PlayerHost(playing: Playing, prefs: Prefs, subscriptions: Subscript
                     SkipButton(s.segment, motion.full, haze, playing::skip, playing::keep, corner)
                     val coming = s.next; val left = s.countdown
                     if (motion.full && coming != null && left != null) NextCard(coming, left, playing::next, playing::stay, corner.width(340.dp))
-                    ui.feedback?.let { FeedbackBubble(it, Modifier.align(Alignment.Center)) }
+                    ui.feedback?.let { FeedbackBubble(it, haze, Modifier.align(Alignment.Center)) }
                     Pill(if (ui.fast) "2× speed" else ui.toast, ui.fast, haze, Modifier.align(Alignment.TopCenter).padding(top = if (motion.full) 40.dp else 12.dp))
                 }
             }
