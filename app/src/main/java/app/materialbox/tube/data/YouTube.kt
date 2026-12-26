@@ -6,6 +6,7 @@ import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -15,6 +16,8 @@ data class Item(
     val video: String? = null, val channel: String? = null, val playlist: String? = null,
     val title: String, val about: String? = null, val image: String? = null, val badge: String? = null,
     val durationMs: Long = 0, val live: Boolean = false, val short: Boolean = false, val watched: Int = -1,
+    /** When it came out, if YouTube told it exactly. */
+    val published: Long? = null,
 )
 
 /** [list] is there when it goes on. */
@@ -24,7 +27,7 @@ data class Group(val title: String? = null, val items: List<Item> = emptyList(),
 @Serializable
 data class About(
     val title: String? = null, val author: String? = null, val authorImage: String? = null, val description: String? = null,
-    val views: String? = null, val published: String? = null, val likes: String? = null, val subscribers: String? = null, val next: List<Group> = emptyList(),
+    val channelId: String? = null, val views: String? = null, val published: String? = null, val likes: String? = null, val subscribers: String? = null, val next: List<Group> = emptyList(),
     val upNext: Item? = null, val chapters: List<Chapter> = emptyList(),
 )
 
@@ -52,6 +55,15 @@ class YouTube(private val core: suspend () -> Core) {
 
     suspend fun segments(id: String): List<Segment> = ask("segments", ListSerializer(Segment.serializer()), "id" to JsonPrimitive(id))
 
+    /** "gaming", "news", "sports" or "live". The others need an account. */
+    suspend fun topic(name: String): List<Group> = ask("topic", ListSerializer(Group.serializer()), "name" to JsonPrimitive(name))
+    /** Everything on a channel's page, in the parts YouTube shows. */
+    suspend fun channel(id: String): List<Group> = ask("channel", ListSerializer(Group.serializer()), "id" to JsonPrimitive(id))
+    /** The newest videos of these channels together. */
+    suspend fun feed(channels: List<String>): Group = ask("feed", Group.serializer(), "channels" to JsonArray(channels.map(::JsonPrimitive)))
+    /** A channel's picture and how many follow it, which its own page doesn't tell. */
+    suspend fun card(id: String, title: String): Item? = search(title).flatMap { it.items }.firstOrNull { it.video == null && it.channel == id }
+
     private suspend fun <T> ask(call: String, form: DeserializationStrategy<T>, vararg arguments: Pair<String, JsonElement>): T {
         val answer = core().call(call, *arguments)
         return runCatching { Core.json.decodeFromJsonElement(form, answer) }.getOrElse { throw CoreTrouble("broken", "The core's answer couldn't be read") }
@@ -64,4 +76,20 @@ fun trouble(e: Throwable): String = when ((e as? CoreTrouble)?.kind) {
     "sabr" -> "YouTube only offers this video in a format MB Tube can't play yet."
     "unplayable", "empty" -> e.message ?: "This video can't be played"
     else -> "Something went wrong with YouTube. Try again."
+}
+
+private val GAP = Regex("[\\s\\p{Z}\\p{C}]*[•·][\\s\\p{Z}\\p{C}]*|[\\s\\p{Z}\\p{C}]{2,}")
+private val COUNT = Regex("[\\d.,]+[KMB]?")
+
+/** The line under a title: who made it, how often it was watched and when it came out. */
+fun Item.line(now: Long = System.currentTimeMillis()): String? {
+    val parts = about?.split(GAP)?.filter { it.isNotBlank() }?.map { if (COUNT.matches(it)) "$it views" else it } ?: return null
+    // With an exact time, the last part is that same day written out.
+    return (if (published != null && parts.size > 1) parts.dropLast(1) + ago(published, now) else parts).joinToString(" · ").ifBlank { null }
+}
+
+fun ago(then: Long, now: Long): String {
+    val minutes = (now - then) / 60_000; val days = minutes / 1440
+    fun n(n: Long, what: String) = "$n $what${if (n == 1L) "" else "s"} ago"
+    return when { minutes < 1 -> "just now"; minutes < 60 -> n(minutes, "minute"); days < 1 -> n(minutes / 60, "hour"); days < 7 -> n(days, "day"); days < 30 -> n(days / 7, "week"); days < 365 -> n(days / 30, "month"); else -> n(days / 365, "year") }
 }

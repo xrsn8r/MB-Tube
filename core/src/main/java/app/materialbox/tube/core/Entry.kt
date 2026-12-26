@@ -9,6 +9,7 @@ import com.liskovsoft.sharedutils.prefs.GlobalPreferences
 import com.liskovsoft.youtubeapi.service.YouTubeServiceManager
 import org.json.JSONArray
 import org.json.JSONObject
+import io.reactivex.Observable
 import java.io.IOException
 import java.util.LinkedHashMap
 import java.util.function.BiFunction
@@ -40,6 +41,10 @@ class Entry(app: Context, pack: String) : BiFunction<String, String, String> {
         "search" -> groups(youtube.contentService.getSearch(a.getString("text")))
         "tags" -> JSONArray(youtube.contentService.getSearchTags(a.getString("text")).orEmpty())
         "home" -> groups(youtube.contentService.home)
+        "topic" -> groups(topic(a.getString("name")))
+        "channel" -> groups(firstPage(youtube.contentService.getChannelObserve(a.getString("id"))))
+        // The newest videos of these channels, from their public feeds: no account needed.
+        "feed" -> youtube.contentService.getRssFeed(*a.getJSONArray("channels").let { c -> Array(c.length(), c::getString) })?.let(::group) ?: JSONObject().put("items", JSONArray())
         "more" -> {
             val list = synchronized(lists) { lists[a.getString("list")] } ?: throw Trouble("gone", "That list isn't kept any more")
             youtube.contentService.continueGroup(list)?.let(::group) ?: JSONObject().put("items", JSONArray())
@@ -50,6 +55,15 @@ class Entry(app: Context, pack: String) : BiFunction<String, String, String> {
         "retry" -> { youtube.switchNextClientNow(); true }
         else -> throw Trouble("unknown", "This core doesn't know \"$call\"")
     }
+
+    private fun topic(name: String): List<MediaGroup> = youtube.contentService.run {
+        firstPage(when (name) {
+            "trending" -> trendingObserve; "music" -> musicObserve; "gaming" -> gamingObserve; "news" -> newsObserve; "sports" -> sportsObserve; "live" -> liveObserve
+            else -> throw Trouble("unknown", "This core doesn't know the topic \"$name\"")
+        })
+    }
+    /** SmartTube would go on through page after page. */
+    private fun firstPage(all: Observable<List<MediaGroup>>): List<MediaGroup> = all.filter { page -> page.any { it != null && !it.isEmpty } }.blockingFirst(emptyList())
 
     private fun engine(): Boolean = com.eclipsesource.v8.V8.createV8Runtime().let { v8 -> try { v8.executeIntegerScript("[20, 22].reduce((a, b) => a + b)") == 42 } finally { v8.close() } }
 
@@ -95,7 +109,7 @@ class Entry(app: Context, pack: String) : BiFunction<String, String, String> {
     private fun item(i: MediaItem): JSONObject? {
         if (i.videoId == null && i.channelId == null && i.playlistId == null) return null
         return JSONObject().put("video", i.videoId).put("channel", i.channelId).put("playlist", i.playlistId).put("title", i.title ?: return null).put("about", i.secondTitle?.toString()).put("author", i.author)
-            .put("image", i.cardImageUrl).put("badge", i.badgeText).put("durationMs", i.durationMs).put("live", i.isLive).put("short", i.isShorts).put("watched", i.percentWatched)
+            .put("image", i.cardImageUrl).put("badge", i.badgeText).put("durationMs", i.durationMs).put("live", i.isLive).put("short", i.isShorts).put("watched", i.percentWatched).apply { if (i.publishedDate > 0) put("published", i.publishedDate) }
     }
 }
 

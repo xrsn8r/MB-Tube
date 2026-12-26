@@ -13,14 +13,21 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavDestination.Companion.hasRoute
+import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.toRoute
+import app.materialbox.tube.data.Channel
+import app.materialbox.tube.data.Item
 import app.materialbox.tube.player.MiniHeight
 import app.materialbox.tube.player.PlayerHost
 import dev.chrisbanes.haze.hazeSource
@@ -28,22 +35,38 @@ import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.serialization.Serializable
 
 @Serializable data object HomeRoute
+@Serializable data object SubscriptionsRoute
+@Serializable data object SearchRoute
 @Serializable data object SettingsRoute
+@Serializable data class ChannelRoute(val id: String, val title: String, val image: String? = null)
 
-/** Space the small player takes at the bottom of every page. */
-internal val LocalMiniSpace = staticCompositionLocalOf<Dp> { 0.dp }
+/** Space the nav bar and the small player take at the bottom of a page. */
+internal val LocalBottomSpace = staticCompositionLocalOf<Dp> { 0.dp }
 
 @Composable
 fun AppRoot() = Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
     val container = LocalAppContainer.current; val nav = rememberNavController(); val focus = LocalFocusManager.current; val haze = rememberHazeState()
     val state = container.playing.state.collectAsStateWithLifecycle(); val open by remember { derivedStateOf { state.value.item != null } }
-    CompositionLocalProvider(LocalMiniSpace provides if (open) MiniHeight + 12.dp else 0.dp) {
+    val here = nav.currentBackStackEntryAsState().value?.destination
+    val tab = when { here == null || here.hasRoute<HomeRoute>() -> 0; here.hasRoute<SubscriptionsRoute>() -> 1; here.hasRoute<SearchRoute>() -> 2; else -> -1 }
+    val bar = if (here?.hasRoute<SettingsRoute>() == true) 0.dp else NavBarSpace
+    val play = { v: Item -> focus.clearFocus(); container.playing.open(v) }
+    val channel = { c: Channel -> focus.clearFocus(); nav.navigate(ChannelRoute(c.id, c.title, c.image)) { launchSingleTop = true } }
+    CompositionLocalProvider(LocalBottomSpace provides bar + if (open) MiniHeight + 12.dp else 0.dp) {
         Box(Modifier.fillMaxSize().hazeSource(haze).background(MaterialTheme.colorScheme.background)) {
             NavHost(nav, HomeRoute) {
-                composable<HomeRoute> { HomeScreen(onVideo = { focus.clearFocus(); container.playing.open(it) }, onSettings = { nav.navigate(SettingsRoute) }) }
+                composable<HomeRoute> { HomeScreen(play, onSettings = { nav.navigate(SettingsRoute) { launchSingleTop = true } }) }
+                composable<SubscriptionsRoute> { SubscriptionsScreen(play, channel) }
+                composable<SearchRoute> { SearchScreen(play, channel) }
+                composable<ChannelRoute> { e -> val r = e.toRoute<ChannelRoute>(); ChannelScreen(Channel(r.id, r.title, r.image), play, onBack = { nav.popBackStack() }) }
                 composable<SettingsRoute> { SettingsScreen(onBack = { nav.popBackStack() }) }
             }
         }
     }
-    if (open) PlayerHost(container.playing, container.prefs, miniBottom = 12.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(), behind = haze)
+    if (bar > 0.dp) FloatingNavBar(tab, { to ->
+        focus.clearFocus()
+        // Each tab stays as it was left. The one that's open goes back to its start.
+        nav.navigate(when (to) { 0 -> HomeRoute; 1 -> SubscriptionsRoute; else -> SearchRoute }) { popUpTo(nav.graph.findStartDestination().id) { saveState = true }; launchSingleTop = true; restoreState = true }
+    }, haze, Modifier.align(Alignment.BottomCenter))
+    if (open) PlayerHost(container.playing, container.prefs, container.subscriptions, miniBottom = 12.dp + bar + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(), behind = haze, onChannel = channel)
 }

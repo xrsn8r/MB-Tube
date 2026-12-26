@@ -41,4 +41,26 @@ class EntryTest {
         println("chapters " + ask("about", "id" to "aircAruvnKk").getJSONObject("ok").let { "${it.getJSONArray("chapters")} next ${it.opt("upNext")}" }.take(900))
         println("video " + ask("video", "id" to "aqz-KE-bpKQ").toString().take(900))
     }
+
+    @Test fun findsPagesOnYouTube() {
+        assumeTrue(System.getenv("MB_LIVE") != null)
+        fun tell(call: String, vararg a: Pair<String, Any>) {
+            val t = System.currentTimeMillis(); val r = ask(call, *a); val ms = System.currentTimeMillis() - t
+            val ok = r.opt("ok") ?: return println("$call ${a.toList()} $ms ms $r".take(400))
+            val all = if (ok is org.json.JSONArray) (0 until ok.length()).map(ok::getJSONObject) else listOf(ok as JSONObject)
+            println("$call ${a.toList().toString().take(60)} $ms ms: " + all.joinToString { "${it.opt("title")} ${it.getJSONArray("items").length()}${if (it.has("list")) "+" else ""}" })
+            println("   " + all.firstOrNull { it.getJSONArray("items").length() > 0 }?.getJSONArray("items")?.getJSONObject(0))
+        }
+        val all = listOf("trending", "music", "gaming", "news", "sports", "live").map { t -> { tell("topic", "name" to t) } } + listOf(
+            { tell("home") }, { tell("channel", "id" to "UCYO_jab_esuFRV4b17AJtAw") }, { tell("search", "text" to "3blue1brown channel") },
+            { tell("feed", "channels" to org.json.JSONArray(listOf("UCYO_jab_esuFRV4b17AJtAw", "UCsooa4yRKGN_zEE8iknghZA"))) },
+            { println("about " + ask("about", "id" to "aircAruvnKk").getJSONObject("ok").let { listOf(it.opt("channelId"), it.opt("authorImage"), it.opt("subscribers")) }) },
+        )
+        // Some pages may never answer.
+        val threads = all.map { Thread { it() }.apply { isDaemon = true; start() } }
+        val until = System.currentTimeMillis() + 45_000
+        // SmartTube hands some answers over on the main thread, which is this one.
+        while (threads.any { it.isAlive } && System.currentTimeMillis() < until) { org.robolectric.shadows.ShadowLooper.idleMainLooper(); Thread.sleep(20) }
+        threads.forEachIndexed { n, t -> if (t.isAlive) println("NO ANSWER $n") }
+    }
 }

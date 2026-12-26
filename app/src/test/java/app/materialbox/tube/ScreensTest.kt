@@ -1,5 +1,13 @@
 package app.materialbox.tube
 
+import app.materialbox.tube.data.Channel
+import app.materialbox.tube.data.NewsState
+import app.materialbox.tube.ui.Search
+import app.materialbox.tube.ui.Subscribed
+import app.materialbox.tube.ui.ChannelPage
+import app.materialbox.tube.ui.ChannelState
+import app.materialbox.tube.ui.StreamState
+import app.materialbox.tube.ui.Topic
 import android.app.Application
 import android.graphics.Bitmap
 import androidx.compose.foundation.background
@@ -82,15 +90,40 @@ class ScreensTest {
     private val some = listOf(Item("a1", title = "How a lighthouse lens is made", about = "Saltwind Workshop • 1.2M views • 3 months ago", badge = "18:24"), Item("b2", title = "Building a small wooden boat from start to finish in one summer", about = "Ivy Lane • 420K views • 1 year ago", badge = "42:10"))
 
     @Test fun searching() {
+        var opened: Channel? = null
+        show("search") { Search(SearchState("saltwind", results = some, channels = listOf(Item(channel = "UC1", title = "Saltwind Workshop", about = "@saltwind • 310K subscribers"))), {}, {}, {}, emptyMap(), {}, { opened = it }) }
+        rule.onNodeWithText("Saltwind Workshop").performClick(); assertEquals("UC1", opened?.id)
+    }
+
+    @Test fun following() {
+        var opened: Channel? = null
+        show("subscriptions") { Subscribed(listOf(Channel("UC1", "Saltwind Workshop"), Channel("UC2", "Ivy Lane"), Channel("UC3", "Paper Harbour")), some, NewsState(), null, emptyMap(), {}, {}, {}, { opened = it }) }
+        rule.onNodeWithText("Ivy Lane").performClick(); assertEquals("UC2", opened?.id)
+    }
+
+    @Test fun nobodyFollowedYet() {
+        var asked = false
+        show("subscriptions-none") { Subscribed(emptyList(), emptyList(), NewsState(), null, emptyMap(), { asked = true }, {}, {}, {}) }
+        rule.onNodeWithText("Open a file").performClick(); assertTrue(asked)
+    }
+
+    @Test fun aChannel() {
+        var part = 0; var followed = false
+        show("channel") { ChannelPage(Channel("UC1", "Saltwind Workshop"), ChannelState(Item(channel = "UC1", title = "Saltwind Workshop", about = "@saltwind • 310K subscribers"), listOf(Group("Videos", some), Group("Past live streams", some)), false), 0, StreamState(some), false, emptyMap(), { followed = true }, { part = it }, {}, {}, {}, {}) }
+        rule.onNodeWithText("310K subscribers").assertIsDisplayed()
+        rule.onNodeWithText("Past live streams").performClick(); assertEquals(1, part); rule.onNodeWithText("Subscribe").performClick(); assertTrue(followed)
+    }
+
+    @Test fun startingOnHome() {
         var opened: Item? = null; var settings = false
-        show("home") { Home(SearchState("wooden boat", results = some), {}, {}, {}, mapOf("b2" to Prefs.Place(3, 10, 0)), { opened = it }, { settings = true }) }
+        show("home") { Home(Topic.YOU, StreamState(some), mapOf("b2" to Prefs.Place(3, 10, 0)), {}, {}, {}, { opened = it }, { settings = true }) }
         rule.onNodeWithText("How a lighthouse lens is made").performClick(); assertEquals("a1", opened?.video)
         rule.onNodeWithContentDescription("Settings").performClick(); assertTrue(settings)
     }
 
     @Test fun trouble() {
         var again = ""
-        show("trouble") { Home(SearchState("boat", trouble = "Can't reach YouTube. Check your connection."), {}, { again = it }, {}, emptyMap(), {}, {}) }
+        show("trouble") { Search(SearchState("boat", trouble = "Can't reach YouTube. Check your connection."), {}, { again = it }, {}, emptyMap(), {}, {}) }
         rule.onNodeWithText("Try again").performClick(); assertEquals("boat", again)
     }
 
@@ -111,7 +144,7 @@ class ScreensTest {
 
     @Test fun watching() {
         var chapters = false
-        show("watch") { Column { Player(state, true, Modifier.fillMaxWidth().aspectRatio(16f / 9)); WatchPage(state, emptyMap(), { chapters = true }, {}, {}, {}) } }
+        show("watch") { Column { Player(state, true, Modifier.fillMaxWidth().aspectRatio(16f / 9)); WatchPage(state, emptyMap(), { chapters = true }, {}, {}, {}, following = false) } }
         rule.onNodeWithText("Saltwind Workshop").assertIsDisplayed(); rule.onNodeWithText("Skip the sponsor").assertIsDisplayed()
         rule.onNodeWithText("· Grinding the prisms").assertIsDisplayed(); rule.onNodeWithText("Chapters").performClick(); assertTrue(chapters)
     }
@@ -137,7 +170,7 @@ class ScreensTest {
 
     @Test fun aNewCoreIsReady() {
         var restarted = false
-        show("settings") { Settings(Choices(), {}, CoresState(CoreInfo(26122522, 1, "4e0f0f4037", "2026-12-21", "v8"), next = "SmartTube from 2026-12-24", checkedAt = System.currentTimeMillis() - 7_200_000), true, UpdateState.UpToDate, {}, {}, {}, { restarted = true }, {}, {}) }
+        show("settings") { Settings(Choices(), {}, CoresState(CoreInfo(26122522, 2, "4e0f0f4037", "2026-12-21", "v8"), next = "SmartTube from 2026-12-24", checkedAt = System.currentTimeMillis() - 7_200_000), true, UpdateState.UpToDate, {}, {}, {}, { restarted = true }, {}, {}) }
         rule.onNodeWithText("Restart now").performScrollTo().performClick(); assertTrue(restarted)
     }
 

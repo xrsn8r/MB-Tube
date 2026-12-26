@@ -72,6 +72,8 @@ class Prefs(context: Context) {
         places.edit { old.forEach(::remove); putString(id, "${place.atMs} ${place.lengthMs} ${place.on}") }
     }
 
+    fun forgetPlaces() { _watched.value = emptyMap(); places.edit { clear() } }
+
     data class Place(val atMs: Long, val lengthMs: Long, val on: Long) {
         val part get() = (atMs.toFloat() / lengthMs).coerceIn(0f, 1f)
         companion object {

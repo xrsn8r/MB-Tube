@@ -47,6 +47,8 @@ import androidx.compose.ui.unit.dp
 import app.materialbox.tube.data.Item
 import app.materialbox.tube.data.Prefs
 import app.materialbox.tube.ui.Edge
+import app.materialbox.tube.ui.Face
+import app.materialbox.tube.ui.FollowButton
 import app.materialbox.tube.ui.Thumbnail
 import app.materialbox.tube.ui.bottomPadding
 import app.materialbox.tube.ui.videoCards
@@ -55,12 +57,12 @@ import coil3.compose.AsyncImage
 
 /** Everything below the player: what the video is, and what to watch after it. */
 @Composable
-internal fun WatchPage(s: PlayState, watched: Map<String, Prefs.Place>, onChapters: () -> Unit, onVideo: (Item) -> Unit, onNext: () -> Unit, onStay: () -> Unit, modifier: Modifier = Modifier) {
+internal fun WatchPage(s: PlayState, watched: Map<String, Prefs.Place>, onChapters: () -> Unit, onVideo: (Item) -> Unit, onNext: () -> Unit, onStay: () -> Unit, modifier: Modifier = Modifier, /** Whether its channel is followed; null when that isn't known. */ following: Boolean? = null, onFollow: () -> Unit = {}, onChannel: () -> Unit = {}) {
     val list = rememberLazyListState()
     LaunchedEffect(s.item?.video) { list.scrollToItem(0) }
     LazyColumn(modifier.fillMaxSize(), list, contentPadding = bottomPadding(), verticalArrangement = Arrangement.spacedBy(20.dp)) {
         if (s.countdown != null && s.next != null) item("ending") { NextCard(s.next, s.countdown, onNext, onStay, Modifier.fillMaxWidth().padding(horizontal = Edge).padding(top = 16.dp)) }
-        item("about") { About(s, onChapters) }
+        item("about") { About(s, onChapters, following, onFollow, onChannel) }
         val next = videos(s.about?.next.orEmpty())
         if (next.isNotEmpty()) item("next") { Text("Up next", Modifier.padding(horizontal = Edge), style = MaterialTheme.typography.titleLarge) }
         videoCards(next, watched, onVideo)
@@ -68,14 +70,17 @@ internal fun WatchPage(s: PlayState, watched: Map<String, Prefs.Place>, onChapte
 }
 
 @Composable
-private fun About(s: PlayState, onChapters: () -> Unit) = Column(Modifier.padding(horizontal = Edge).padding(top = 16.dp), Arrangement.spacedBy(12.dp)) {
+private fun About(s: PlayState, onChapters: () -> Unit, following: Boolean?, onFollow: () -> Unit, onChannel: () -> Unit) = Column(Modifier.padding(horizontal = Edge).padding(top = 16.dp), Arrangement.spacedBy(12.dp)) {
     val a = s.about; val context = LocalContext.current
     Text(a?.title ?: s.item?.title.orEmpty(), style = MaterialTheme.typography.titleLarge)
     if (a != null) {
         Text(listOfNotNull(a.views, a.published, a.likes?.let { "$it likes" }).filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-            AsyncImage(a.authorImage, null, Modifier.size(44.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer), contentScale = ContentScale.Crop)
-            Column { Text(a.author.orEmpty(), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis); a.subscribers?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
+            Row(Modifier.weight(1f).clip(MaterialTheme.shapes.large).clickable(enabled = following != null, onClick = onChannel), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                Face(a.author.orEmpty(), a.authorImage, 44.dp)
+                Column { Text(a.author.orEmpty(), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis); a.subscribers?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
+            }
+            if (following != null) FollowButton(following, onFollow)
         }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

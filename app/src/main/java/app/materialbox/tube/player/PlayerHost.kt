@@ -64,7 +64,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.materialbox.tube.data.Leaving
+import app.materialbox.tube.data.Channel
 import app.materialbox.tube.data.Prefs
+import app.materialbox.tube.data.Subscriptions
 import app.materialbox.tube.ui.Problem
 import app.materialbox.tube.ui.rememberPowerSave
 import app.materialbox.tube.ui.videos
@@ -86,9 +88,11 @@ internal val MiniHeight = 64.dp
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun PlayerHost(playing: Playing, prefs: Prefs, /** Space to keep under the small player. */ miniBottom: Dp, /** The app behind it, to blur. */ behind: HazeState?) {
+internal fun PlayerHost(playing: Playing, prefs: Prefs, subscriptions: Subscriptions, /** Space to keep under the small player. */ miniBottom: Dp, /** The app behind it, to blur. */ behind: HazeState?, onChannel: (Channel) -> Unit) {
     val s by playing.state.collectAsStateWithLifecycle(); val at by playing.at.collectAsStateWithLifecycle()
     val player by playing.player.collectAsStateWithLifecycle(); val c by prefs.choices.collectAsStateWithLifecycle(); val watched by prefs.watched.collectAsStateWithLifecycle()
+    val followed by subscriptions.all.collectAsStateWithLifecycle()
+    val maker = remember(s.about) { s.about?.run { channelId?.let { Channel(it, author.orEmpty(), authorImage) } } }
     val activity = LocalActivity.current as ComponentActivity
     val ui = remember { PlayerUi() }
     val motion = rememberPlayerMotion(PlayerMode.WATCH, ui, activity.isInPictureInPictureMode, rising = s.video == null)
@@ -225,6 +229,7 @@ internal fun PlayerHost(playing: Playing, prefs: Prefs, /** Space to keep under 
         if (!motion.full && m < 1f) WatchPage(
             s, watched, { ui.sheet = Sheet.CHAPTERS }, playing::open, playing::next, playing::stay,
             Modifier.offset(y = top + watchH).height((screenH - top - watchH).coerceAtLeast(0.dp)).graphicsLayer { alpha = (1f - motion.expand.value) * (1f - motion.mini.value); translationY = motion.mini.value * 96.dp.toPx() },
+            following = maker?.let { m -> followed.any { it.id == m.id } }, onFollow = { maker?.let(subscriptions::toggle) }, onChannel = { maker?.let { motion.toMini(); onChannel(it) } },
         )
         if (motion.full && !motion.inPip && motion.reveal.value > 0f) NextOverlay(motion, next, watched) { playing.open(it); motion.closeOverlay() }
     }

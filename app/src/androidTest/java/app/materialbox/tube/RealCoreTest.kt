@@ -34,6 +34,15 @@ class RealCoreTest {
         assertTrue(container.youtube.about("aqz-KE-bpKQ").title!!.contains("Big Buck Bunny"))
     } }
 
+    /** What Home, Subscriptions and channel pages are made of. */
+    @Test fun givesPagesWithoutAnAccount() = runBlocking { withTimeout(90_000) {
+        val id = "UCYO_jab_esuFRV4b17AJtAw"
+        assertTrue("news", container.youtube.topic("news").flatMap { it.items }.any { it.video != null })
+        assertTrue("channel", container.youtube.channel(id).flatMap { it.items }.count { it.video != null } > 5)
+        assertTrue("feed", container.youtube.feed(listOf(id)).items.any { it.video != null && it.channel == id && it.published != null })
+        assertTrue("card", container.youtube.card(id, "3Blue1Brown")?.image != null)
+    } }
+
     /** YouTube often refuses to play videos for computers in data centres, which says nothing about the core. */
     @Test fun findsWhereToPlayAVideo() = runBlocking { withTimeout(150_000) {
         try {

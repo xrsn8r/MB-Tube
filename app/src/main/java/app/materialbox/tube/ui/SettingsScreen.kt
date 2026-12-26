@@ -52,15 +52,16 @@ fun SettingsScreen(onBack: () -> Unit) {
     val container = LocalAppContainer.current; val context = LocalContext.current
     val cores by container.cores.state.collectAsStateWithLifecycle(); val update by container.updates.state.collectAsStateWithLifecycle()
     val choices by container.prefs.choices.collectAsStateWithLifecycle()
+    val history by container.history.state.collectAsStateWithLifecycle()
     Settings(choices, container.prefs::change, cores, container.cores.canGoBack, update, onBack, container.cores::check, container.cores::goBack, {
         // A new process, which is what opens the new core.
         context.startActivity(Intent.makeRestartActivityTask(context.packageManager.getLaunchIntentForPackage(context.packageName)!!.component)); Runtime.getRuntime().exit(0)
-    }, { container.updates.check() }, container.updates::install)
+    }, { container.updates.check() }, container.updates::install, history.size) { container.history.change { emptyList() }; container.prefs.forgetPlaces() }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun Settings(choices: Choices, onChange: (Choices.() -> Choices) -> Unit, c: CoresState, canGoBack: Boolean, update: UpdateState, onBack: () -> Unit, onCheck: () -> Unit, onGoBack: () -> Unit, onRestart: () -> Unit, onCheckApp: () -> Unit, onInstall: (app.materialbox.tube.update.Update) -> Unit) =
+internal fun Settings(choices: Choices, onChange: (Choices.() -> Choices) -> Unit, c: CoresState, canGoBack: Boolean, update: UpdateState, onBack: () -> Unit, onCheck: () -> Unit, onGoBack: () -> Unit, onRestart: () -> Unit, onCheckApp: () -> Unit, onInstall: (app.materialbox.tube.update.Update) -> Unit, watched: Int = 0, onForget: () -> Unit = {}) =
     Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(bottomPadding())) {
         Row(Modifier.padding(top = 12.dp, start = 4.dp), verticalAlignment = Alignment.CenterVertically) { IconButton(onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }; Text("Settings", style = MaterialTheme.typography.headlineLarge) }
         Card("Player") {
@@ -73,6 +74,10 @@ internal fun Settings(choices: Choices, onChange: (Choices.() -> Choices) -> Uni
             Quiet("Parts of videos that viewers have marked, such as sponsors.")
             Ask("At a marked part") { Skipping.entries.forEach { Chip(it.label, choices.skipping == it) { onChange { copy(skipping = it) } } } }
             if (choices.skipping != Skipping.OFF) Ask("Which parts") { Part.entries.forEach { Chip(it.label, it in choices.parts) { onChange { copy(parts = if (it in parts) parts - it else parts + it) } } } }
+        }
+        Card("Watch history") {
+            Quiet("Kept on this phone. For you on Home is made from it.")
+            FilledTonalButton(onForget, enabled = watched > 0) { Text(if (watched > 0) "Clear $watched video${if (watched == 1) "" else "s"}" else "Nothing yet") }
         }
         Card("YouTube core") {
             Quiet("The part that talks to YouTube, made from SmartTube. It updates by itself, without a new version of the app.")

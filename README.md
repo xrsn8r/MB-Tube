@@ -1,7 +1,9 @@
 # MB Tube
 
-YouTube for Android in the MaterialBox style. It's early: signing in, subscriptions and downloads aren't there yet.
+YouTube for Android in the MaterialBox style. It's early: signing in and downloads aren't there yet.
 
+- **Home:** "For you" is made on the phone, from what YouTube suggests next to videos you watched and new ones from your channels. Gaming, News, Sports and Live come from YouTube.
+- **Subscriptions:** follow channels without an account. They stay on the phone, and can be brought over from Google Takeout or NewPipe.
 - **Player:** swipe down for a small player, up for fullscreen, sideways to seek. Double tap jumps 10 seconds, holding plays at double speed, and the sides of a fullscreen video change brightness and volume.
 - **Outside the app:** a small window or just the sound, with controls in the notification.
 - **SponsorBlock:** skips the parts you choose, or offers a button.

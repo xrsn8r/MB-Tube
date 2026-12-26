@@ -3,7 +3,10 @@ package app.materialbox.tube
 import android.app.Application
 import app.materialbox.tube.core.Core
 import app.materialbox.tube.core.Cores
+import app.materialbox.tube.data.Item
+import app.materialbox.tube.data.Kept
 import app.materialbox.tube.data.Prefs
+import app.materialbox.tube.data.Subscriptions
 import app.materialbox.tube.data.YouTube
 import app.materialbox.tube.player.Playing
 import app.materialbox.tube.update.Updates
@@ -12,7 +15,9 @@ import coil3.SingletonImageLoader
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
 import kotlinx.coroutines.CancellationException
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import okhttp3.OkHttpClient
@@ -32,7 +37,10 @@ class AppContainer(app: Application) {
     internal var core: suspend () -> Core = { cores.core() }
     val youtube = YouTube { core() }
     val prefs = Prefs(app)
-    val playing = Playing(app, youtube, http, prefs, scope)
+    /** Videos that were watched, the last one first. */
+    val history = Kept(File(app.filesDir, "history.json"), ListSerializer(Item.serializer()), emptyList(), scope)
+    val subscriptions = Subscriptions(app.filesDir, youtube, scope)
+    val playing = Playing(app, youtube, http, prefs, scope) { v -> if (history.state.value.firstOrNull()?.video != v.video) history.change { l -> (listOf(v) + l.filter { it.video != v.video }).take(300) } }
     val updates = Updates(app, http, scope)
 }
 

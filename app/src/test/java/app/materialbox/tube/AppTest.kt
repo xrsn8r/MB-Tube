@@ -1,0 +1,79 @@
+package app.materialbox.tube
+
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performTextInput
+import app.materialbox.tube.core.Core
+import app.materialbox.tube.core.CoreInfo
+import app.materialbox.tube.data.Channel
+import app.materialbox.tube.ui.AppRoot
+import app.materialbox.tube.ui.LocalAppContainer
+import app.materialbox.tube.ui.TubeTheme
+import java.util.function.BiFunction
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** The whole app, with made-up answers from YouTube. */
+@OptIn(ExperimentalTestApi::class)
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], qualifiers = "w411dp-h891dp-night-420dpi")
+class AppTest {
+    @get:Rule val rule = createAndroidComposeRule<androidx.activity.ComponentActivity>()
+    private val container get() = (rule.activity.application as TubeApp).container
+    private val id = "UC" + "a".repeat(22)
+
+    @Before fun start() {
+        fun v(n: String) = """{"video":"$n","channel":"$id","title":"Video $n","about":"Ivy Lane • 1.2M • 9d ago"}"""
+        container.core = { Core(CoreInfo(1, 2, "", "", ""), BiFunction { call, asked ->
+            when (call) {
+                "topic" -> """{"ok":[{"title":"Top","items":[${v("popular " + asked.substringAfter(":\"").substringBefore('"'))}]}]}"""
+                "search" -> """{"ok":[{"title":"Results","items":[{"channel":"$id","title":"Ivy Lane","about":"@ivy • 420K subscribers"},${v("found")}]}]}"""
+                "channel" -> """{"ok":[{"title":"Videos","items":[${v("hers")}]},{"title":"Posts","items":[]}]}"""
+                "feed" -> """{"ok":{"items":[${v("newest").dropLast(1)},"published":${System.currentTimeMillis() - 7_200_000}}]}}"""
+                "tags" -> """{"ok":[]}"""
+                else -> """{"error":{"kind":"offline","message":"x"}}"""
+            }
+        }) }
+    }
+
+    private fun wait(text: String) = rule.waitUntilAtLeastOneExists(hasText(text), 5_000)
+
+    @Test fun findsAChannelAndFollowsIt() {
+        rule.setContent { CompositionLocalProvider(LocalAppContainer provides container) { TubeTheme { AppRoot() } } }
+        wait("Video popular news")
+        rule.onNodeWithContentDescription("Subscriptions").performClick(); wait("Follow channels without an account")
+        rule.onNodeWithContentDescription("Search").performClick()
+        rule.onNode(hasSetTextAction()).run { performTextInput("ivy"); performImeAction() }
+        wait("@ivy · 420K subscribers"); rule.onNodeWithText("Ivy Lane").performClick()
+        wait("Video hers"); wait("Subscribe"); rule.onNodeWithText("Subscribe").performClick(); wait("Subscribed")
+        assertEquals(listOf(id), container.subscriptions.all.value.map(Channel::id))
+        rule.onNodeWithContentDescription("Subscriptions").performClick(); wait("Video newest"); wait("Ivy Lane · 1.2M views · 2 hours ago")
+        rule.onNodeWithContentDescription("Subscriptions").assertIsSelected()
+        System.getenv("MB_SHOTS")?.let { dir -> java.io.File(dir, "tube-app.png").outputStream().use { o -> rule.onRoot().captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, o) } }
+        // The tab keeps the channel's page; going back leads home.
+        rule.onNodeWithContentDescription("Home").performClick(); wait("Video popular news")
+        rule.onNodeWithText("Sports").performClick(); wait("Video popular sports"); rule.onNodeWithContentDescription("Settings").performClick(); wait("SponsorBlock")
+        assertTrue(rule.onAllNodes(hasContentDescription("Search")).fetchSemanticsNodes().isEmpty())
+    }
+}

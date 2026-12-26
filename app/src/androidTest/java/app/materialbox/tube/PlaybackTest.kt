@@ -88,7 +88,10 @@ class PlaybackTest {
         fun swipe(x1: Float, y1: Float, x2: Float, y2: Float, ms: Int = 200) { on.uiAutomation.executeShellCommand("input swipe ${(w * x1).toInt()} ${(h * y1).toInt()} ${(w * x2).toInt()} ${(h * y2).toInt()} $ms").use { p -> ParcelFileDescriptor.AutoCloseInputStream(p).use { it.readBytes() } }; Thread.sleep(1_200) }
         shot("page"); swipe(0.3f, 0.12f, 0.3f, 0.8f); shot("small")
         assertTrue("It never stopped", state.playing)
-        swipe(0.1f, 0.94f, 0.1f, 0.94f, 40); shot("back")
+        // It sits above the nav bar.
+        val metrics = app.getSystemService(android.view.WindowManager::class.java).maximumWindowMetrics; val tall = metrics.bounds.height()
+        val y = 1f - (metrics.windowInsets.getInsets(android.view.WindowInsets.Type.navigationBars()).bottom + 120 * m.density) / tall
+        val tapY = (y * tall / h); swipe(0.1f, tapY, 0.1f, tapY, 40); shot("back")
         fun way() = app.resources.configuration.orientation
         // From the second on it starts on a button: coming back shows the controls.
         repeat(4) {

@@ -72,7 +72,7 @@ class PlayerTest {
     private fun show() {
         rule.setContent { TubeTheme {
             Box(Modifier.fillMaxSize().clickable { below++ })
-            if (playing.state.collectAsState().value.item != null) PlayerHost(playing, prefs, 16.dp, null)
+            if (playing.state.collectAsState().value.item != null) PlayerHost(playing, prefs, app.materialbox.tube.data.Subscriptions(context.cacheDir, YouTube { error("not asked") }, CoroutineScope(SupervisorJob())), 16.dp, null, {})
         } }
         rule.runOnUiThread { playing.open(Item("a", title = "First")) }; settle()
     }

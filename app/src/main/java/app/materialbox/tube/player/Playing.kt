@@ -68,7 +68,7 @@ data class PlayState(
 }
 
 /** The one player of the app. It outlives the pages and the window: the notification and headphones use it too. */
-class Playing(private val app: Context, private val youtube: YouTube, http: OkHttpClient, private val prefs: Prefs, private val scope: CoroutineScope) {
+class Playing(private val app: Context, private val youtube: YouTube, http: OkHttpClient, private val prefs: Prefs, private val scope: CoroutineScope, /** Told about a video once it was really watched, a few seconds in. */ private val onWatched: (Item) -> Unit = {}) {
     private val from = DefaultDataSource.Factory(app, OkHttpDataSource.Factory(http))
     private val _state = MutableStateFlow(PlayState())
     val state: StateFlow<PlayState> = _state
@@ -289,7 +289,10 @@ class Playing(private val app: Context, private val youtube: YouTube, http: OkHt
     private fun save() {
         val s = _state.value; val id = s.item?.video ?: return
         savedAt = System.currentTimeMillis()
-        if (s.lengthMs > 0 && !asking) prefs.reached(id, if (s.ended) s.lengthMs else _player.value?.currentPosition ?: return, s.lengthMs)
+        if (asking) return
+        val at = if (s.ended) s.lengthMs else _player.value?.currentPosition ?: return
+        if (s.lengthMs > 0) prefs.reached(id, at, s.lengthMs)
+        if (at >= 10_000) onWatched(s.item)
     }
 
     /** What the notification, the lock screen and headphones see. The next video isn't in the player's own list, so that button comes here. */
