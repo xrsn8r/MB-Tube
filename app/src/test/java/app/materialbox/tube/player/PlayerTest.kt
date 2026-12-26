@@ -116,6 +116,13 @@ class PlayerTest {
         rule.onNodeWithContentDescription("Close player").performClick(); settle(); assertNull(playing.state.value.item)
     }
 
+    @Test fun aSlowSwipeUpIsEnoughButASmallOneIsnt() {
+        show(); drag(Offset(0.2f, 0.17f), Offset(0.2f, 0.13f), 600); rule.onNodeWithText("Chapters").assertExists()
+        assertTrue(rule.activity.requestedOrientation != android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE)
+        drag(Offset(0.2f, 0.17f), Offset(0.2f, 0.07f), 900)
+        assertEquals(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, rule.activity.requestedOrientation)
+    }
+
     @Test fun choicesAndPlacesAreKept() {
         prefs.change { copy(autoplay = false, leaving = Leaving.SOUND, quality = 720, skipping = Skipping.BUTTON, parts = setOf(Part.INTRO), subtitles = "English") }
         assertEquals(prefs.choices.value, Prefs(context).choices.value)

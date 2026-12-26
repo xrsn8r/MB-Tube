@@ -132,3 +132,5 @@ internal const val COMMIT_FRACTION = 0.3f
 internal val FLING_VELOCITY = 900.dp
 /** Less for the way into fullscreen: the picture is at the top, with little room above it. */
 internal val FLING_UP_VELOCITY = 500.dp
+/** A slow swipe up counts from here. */
+internal val UP_DISTANCE = 56.dp
