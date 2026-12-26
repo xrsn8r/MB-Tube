@@ -87,6 +87,7 @@ import app.materialbox.tube.ui.clock
 import app.materialbox.tube.update.UpdateState
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -200,8 +201,13 @@ class ScreensTest {
     @Test fun aSizeForEachConnection() {
         val c = androidx.compose.runtime.mutableStateOf(Choices())
         show("settings-new") { Settings(c.value, { c.value = c.value.it() }, CoresState(), false, UpdateState.UpToDate, {}, {}, {}, {}, {}, {}) }
-        rule.onNodeWithText("Picture size on mobile data").assertIsDisplayed(); rule.onNodeWithText("360p").performClick(); assertEquals(360, c.value.mobile); assertEquals(1080, c.value.quality)
-        rule.onNodeWithText("DeArrow").performScrollTo(); shoot("settings-dearrow")
+        rule.onNodeWithText("1080p on Wi-Fi, 720p on mobile data").assertIsDisplayed(); rule.onNodeWithText("Picture size on mobile data").assertDoesNotExist()
+        rule.onNodeWithText("Picture size").performClick(); rule.waitForIdle(); rule.onNodeWithText("Picture size on mobile data").assertIsDisplayed(); rule.onNodeWithText("360p").performClick(); assertEquals(360, c.value.mobile); assertEquals(1080, c.value.quality)
+        rule.onNodeWithText("1080p on Wi-Fi, 360p on mobile data").assertIsDisplayed(); shoot("settings-size")
+        rule.onNodeWithText("Picture size").performClick(); rule.waitForIdle(); rule.onNodeWithText("360p").assertDoesNotExist()
+        rule.onNodeWithText("DeArrow and dislikes").performClick(); rule.waitForIdle(); rule.onNodeWithText("Dislikes").performClick(); assertFalse(c.value.dislikes); rule.onNodeWithText("DeArrow").assertExists(); shoot("settings-dearrow")
+        // The last one opens below the screen's edge, so the page moves up.
+        rule.onNodeWithText("Thanks to").performScrollTo().performClick(); rule.mainClock.advanceTimeBy(1_500); rule.waitForIdle(); rule.onNodeWithText("SmartTube by yuliskov", substring = true).assertIsDisplayed(); shoot("settings-last")
     }
 
     @Test fun startingOnHome() {
@@ -294,7 +300,7 @@ class ScreensTest {
     @Test fun aNewCoreIsReady() {
         var restarted = false
         show("settings") { Settings(Choices(), {}, CoresState(CoreInfo(26122522, 2, "4e0f0f4037", "2026-12-21", "v8"), next = "SmartTube from 2026-12-24", checkedAt = System.currentTimeMillis() - 7_200_000), true, UpdateState.UpToDate, {}, {}, {}, { restarted = true }, {}, {}) }
-        rule.onNodeWithText("Restart now").performScrollTo().performClick(); assertTrue(restarted)
+        rule.onNodeWithText("A new core is ready").performScrollTo().performClick(); rule.waitForIdle(); shoot("settings-core"); rule.onNodeWithText("Restart now").performScrollTo().performClick(); assertTrue(restarted)
     }
 
     @Test fun whatTheCoreSays() = runTest {
@@ -317,7 +323,7 @@ class ScreensTest {
     @Test fun pureBlackIsBlack() {
         val look = androidx.compose.runtime.mutableStateOf(app.materialbox.tube.data.Look.SYSTEM); var back = Color.Red
         rule.setContent { TubeTheme(look.value, pureBlack = true) { back = MaterialTheme.colorScheme.background; Box(Modifier.background(back)) { Settings(Choices(look = look.value, black = true), {}, CoresState(), false, UpdateState.UpToDate, {}, {}, {}, {}, {}, {}, 3) {} } } }
-        shoot("settings-black"); assertEquals(Color.Black, back); rule.onNodeWithText("Pure black").assertIsDisplayed()
+        rule.onNodeWithText("Appearance").performScrollTo().performClick(); rule.mainClock.advanceTimeBy(1_500); rule.waitForIdle(); shoot("settings-black"); assertEquals(Color.Black, back); rule.onNodeWithText("Pure black").assertIsDisplayed()
         look.value = app.materialbox.tube.data.Look.LIGHT; rule.waitForIdle(); assertTrue(back != Color.Black); rule.onNodeWithText("Used with the dark theme").assertIsDisplayed()
         look.value = app.materialbox.tube.data.Look.DARK; rule.waitForIdle(); assertEquals(Color.Black, back)
     }
