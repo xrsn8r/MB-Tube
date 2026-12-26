@@ -1,5 +1,8 @@
 package app.materialbox.tube.core
 
+import java.util.concurrent.Callable
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.Executors
 import android.content.Context
 import com.liskovsoft.youtubeapi.service.data
 .YouTubeMediaFormat
@@ -59,7 +62,7 @@ class Entry(app: Context, pack: String) : BiFunction<String, String, String> {
         "profileTab" -> profile.tab(a.getString("id"), a.getString("key"), a.optString("text").ifEmpty { null })
         "profileMore" -> profile.more(a.getString("key"))
         // The newest videos of these channels, from their public feeds: no account needed.
-        "feed" -> youtube.contentService.getRssFeed(*a.getJSONArray("channels").let { c -> Array(c.length(), c::getString) })?.let(::group) ?: JSONObject().put("items", JSONArray())
+        "feed" -> feed(a.getJSONArray("channels").let { c -> List(c.length(), c::getString) })
         "more" -> {
             val list = synchronized(lists) { lists[a.getString("list")] } ?: throw Trouble("gone", "That list isn't kept any more")
             youtube.contentService.continueGroup(list)?.let(::group) ?: JSONObject().put("items", JSONArray())
@@ -194,6 +197,17 @@ class Entry(app: Context, pack: String) : BiFunction<String, String, String> {
         return JSONObject().put("next", (g ?: throw Trouble("empty", "YouTube didn't answer")).nextCommentsKey).put("items", JSONArray(g.comments.orEmpty().filterNotNull().filter { it.message != null }.map {
             JSONObject().put("id", it.id).put("author", it.authorName).put("image", it.authorPhoto).put("text", it.message).put("date", it.publishedDate).put("likes", it.likeCount).put("replies", it.replyCount).put("list", if (it.replyCount == null) null else it.nestedCommentsKey)
         }))
+    }
+
+    /** YouTube's feeds often don't answer. Those channels' own pages have the same videos. */
+    private fun feed(channels: List<String>): JSONObject {
+        val got = youtube.contentService.getRssFeed(*channels.toTypedArray())?.let(::group)?.getJSONArray("items") ?: JSONArray()
+        val all = (0 until got.length()).mapTo(ArrayList(), got::getJSONObject); val there = all.mapTo(HashSet()) { it.optString("channel") }
+        val missing = channels.filter { it !in there }.ifEmpty { return JSONObject().put("items", got) }
+        val pool = Executors.newFixedThreadPool(minOf(missing.size, 6)); var trouble: Throwable? = null
+        try { missing.map { id -> pool.submit(Callable { profile.newest(id) }) }.forEach { f -> try { all += f.get() } catch (e: ExecutionException) { trouble = e.cause } } } finally { pool.shutdown() }
+        if (all.isEmpty()) trouble?.let { throw it }
+        return JSONObject().put("items", JSONArray(all.sortedByDescending { it.optLong("published") }))
     }
 
     private fun groups(all: List<MediaGroup?>?) = JSONArray(all.orEmpty().filterNotNull().filter { !it.isEmpty }.map(::group))

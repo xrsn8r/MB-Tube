@@ -40,6 +40,16 @@ internal class Profile(private val ask: (JSONObject) -> JSONObject = ::browse) {
     fun tab(id: String, key: String, text: String?): JSONObject =
         page(ask(JSONObject().put("browseId", id).put("params", key).apply { if (text != null) put("query", text) }).tabs().firstOrNull { it.optBoolean("selected") } ?: throw Trouble("empty", "That tab isn't there any more"))
 
+    /** The newest videos, told the way a channel's feed does. When they came out is only known roughly, such as "2 days ago". */
+    fun newest(id: String, now: Long = System.currentTimeMillis()): List<JSONObject> {
+        val all = ask(JSONObject().put("browseId", id).put("params", VIDEOS)); val name = all.find("channelMetadataRenderer")?.text("title")
+        val tab = all.tabs().firstOrNull { it.optBoolean("selected") } ?: throw Trouble("empty", "YouTube has no page for this channel")
+        return page(tab).getJSONArray("items").objects().filter { it.has("video") }.mapNotNull { v ->
+            val about = v.optString("about"); val at = since(about) ?: return@mapNotNull null
+            v.put("channel", id).put("author", name).put("published", now - at).put("about", listOfNotNull(name, about).joinToString(" • "))
+        }
+    }
+
     /** The next page, or the same tab in another order. */
     fun more(token: String): JSONObject {
         val all = ask(JSONObject().put("continuation", token)); val list = JSONArray()
@@ -126,6 +136,13 @@ internal class Profile(private val ask: (JSONObject) -> JSONObject = ::browse) {
         /** Shops aren't for watching. */
         private val LEFT_OUT = setOf("Store", "Community store", "Membership", "Playables", "Search")
         private val NOT_CONTENT = setOf("menu", "menuOnTap", "actionButtons", "trackingParams", "endpoint", "navigationEndpoint", "onTap", "subMenu", "playAllButton")
+        /** What the website calls the tab with a channel's videos. */
+        private const val VIDEOS = "EgZ2aWRlb3PyBgQKAjoA"
+        private val AGO = Regex("(\\d+) (second|minute|hour|day|week|month|year)s? ago")
+        private val LENGTH = mapOf("second" to 1L, "minute" to 60L, "hour" to 3_600L, "day" to 86_400L, "week" to 604_800L, "month" to 2_629_800L, "year" to 31_557_600L)
+
+        /** How long ago, in ms, or null for a video that isn't out yet. */
+        internal fun since(about: String): Long? = AGO.find(about)?.let { it.groupValues[1].toLong() * LENGTH.getValue(it.groupValues[2]) * 1_000 }
         private const val VERSION = "2.20261201.00.00"
 
         /** Links go by way of YouTube, which would only slow them down and count them. */

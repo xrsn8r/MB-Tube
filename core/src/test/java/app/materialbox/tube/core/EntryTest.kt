@@ -1,5 +1,6 @@
 package app.materialbox.tube.core
 
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -66,6 +67,21 @@ class EntryTest {
             ask("profileTab", "id" to id, "key" to (0 until tabs.length()).map(tabs::getJSONObject).first { it.getString("title") == "Playlists" }.getString("key")).getJSONObject("ok").getJSONArray("items").getJSONObject(0).getString("playlist").let { println("PROFILE list " + ask("playlist", "id" to "VL$it").toString().take(300)) }
             println("PROFILE found " + ask("profileTab", "id" to id, "key" to p.getString("search"), "text" to "best").getJSONObject("ok").tell().take(300))
         }
+    }
+
+    @Test fun aChannelsPageStandsInForItsFeed() {
+        fun video(id: String, about: String) = """{"richItemRenderer":{"content":{"lockupViewModel":{"contentId":"$id","contentType":"LOCKUP_CONTENT_TYPE_VIDEO","metadata":{"lockupMetadataViewModel":{"title":{"content":"Boat $id"},"metadata":{"contentMetadataViewModel":{"metadataRows":[{"metadataParts":[{"text":{"content":"12K views"}},{"text":{"content":"$about"}}]}]}}}}}}}}"""
+        val asked = ArrayList<JSONObject>()
+        val page = Profile { asked += it; JSONObject("""{"metadata":{"channelMetadataRenderer":{"title":"Saltwind Workshop"}},"contents":{"twoColumnBrowseResultsRenderer":{"tabs":[{"tabRenderer":{"title":"Home"}},{"tabRenderer":{"title":"Videos","selected":true,"content":{"richGridRenderer":{"contents":[${video("a", "3 hours ago")},${video("b", "Premieres tomorrow")},${video("c", "1 week ago")}]}}}}]}}}""") }
+        val got = page.newest("UC1", 1_000_000_000_000)
+        assertEquals("UC1", asked.single().getString("browseId")); assertEquals(listOf("a", "c"), got.map { it.getString("video") }); assertEquals(listOf(1_000_000_000_000 - 10_800_000, 1_000_000_000_000 - 604_800_000), got.map { it.getLong("published") })
+        assertEquals("Saltwind Workshop • 12K views • 3 hours ago", got[0].getString("about")); assertEquals("UC1", got[0].getString("channel")); assertEquals("Boat a", got[0].getString("title"))
+    }
+
+    @Test fun findsNewVideosWhenTheFeedsFail() {
+        assumeTrue(System.getenv("MB_LIVE") != null)
+        val ids = listOf("UCYO_jab_esuFRV4b17AJtAw", "UCBJycsmduvYEL83R_U4JriQ", "UCHnyfMqiRRG1u-2MsSQLbXA")
+        repeat(5) { val i = ask("feed", "channels" to JSONArray(ids)).getJSONObject("ok").getJSONArray("items"); val all = List(i.length(), i::getJSONObject); println("FEED ${all.size} ${all.groupingBy { it.getString("channel") }.eachCount()} ${all.first()}"); assertEquals(ids.toSet(), all.map { it.getString("channel") }.toSet()); assertTrue(all.all { it.getLong("published") > 0 }) }
     }
 
     @Test fun getsASignInCode() {
