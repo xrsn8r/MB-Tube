@@ -91,10 +91,7 @@ class EntryTest {
 
     @Test fun getsASignInCode() {
         assumeTrue(System.getenv("MB_LIVE") != null)
-        // The code comes by way of the main thread, which is this one.
-        val asked = java.util.concurrent.CompletableFuture.supplyAsync { ask("signIn") }
-        while (!asked.isDone) { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); Thread.sleep(20) }
-        val got = asked.get(); println("SIGNIN " + got.toString().replace(Regex("[A-Z0-9]"), "X"))
+        val got = ask("signIn"); println("SIGNIN " + got.toString().replace(Regex("[A-Z0-9]"), "X"))
         assertTrue(got.getJSONObject("ok").getString("code").length > 8)
         ask("signing").getJSONObject("ok").let { assertTrue(it.getBoolean("waiting")); assertEquals(0, it.getJSONArray("accounts").length()) }
         ask("stopSignIn"); assertTrue(!ask("signing").getJSONObject("ok").getBoolean("waiting"))
@@ -111,13 +108,12 @@ class EntryTest {
 
     @Test fun readsComments() {
         assumeTrue(System.getenv("MB_LIVE") != null)
-        fun <T> away(what: () -> T): T { val f = java.util.concurrent.CompletableFuture.supplyAsync(what); while (!f.isDone) { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); Thread.sleep(20) }; return f.get() }
-        val first = away { ask("comments", "key" to ask("about", "id" to "aircAruvnKk").getJSONObject("ok").getString("comments")) }.getJSONObject("ok")
+        val first = ask("comments", "key" to ask("about", "id" to "aircAruvnKk").getJSONObject("ok").getString("comments")).getJSONObject("ok")
         val all = first.getJSONArray("items").let { i -> (0 until i.length()).map(i::getJSONObject) }
         println("COMMENTS ${all.size} next ${first.has("next")}"); all.take(3).forEach { println("COMMENTS " + JSONObject(it.toString()).apply { put("text", getString("text").take(40)); if (has("list")) put("list", "yes"); put("id", "x"); put("image", optString("image").take(30)); remove("author") }) }
         assertTrue(all.size > 3)
-        val more = away { ask("comments", "key" to first.getString("next")) }.getJSONObject("ok").getJSONArray("items").length()
-        val replies = away { ask("comments", "key" to all.first { it.has("list") && it.optString("replies").isNotEmpty() }.getString("list")) }.getJSONObject("ok")
+        val more = ask("comments", "key" to first.getString("next")).getJSONObject("ok").getJSONArray("items").length()
+        val replies = ask("comments", "key" to all.first { it.has("list") && it.optString("replies").isNotEmpty() }.getString("list")).getJSONObject("ok")
         println("COMMENTS more $more replies ${replies.getJSONArray("items").length()} next ${replies.has("next")}"); assertTrue(more > 0 && replies.getJSONArray("items").length() > 0)
     }
 
@@ -141,6 +137,12 @@ class EntryTest {
         // SmartTube hands some answers over on the main thread, which is this one.
         while (threads.any { it.isAlive } && System.currentTimeMillis() < until) { org.robolectric.shadows.ShadowLooper.idleMainLooper(); Thread.sleep(20) }
         threads.forEachIndexed { n, t -> if (t.isAlive) println("NO ANSWER $n") }
+    }
+
+    @Test fun asksOnceMore() {
+        var n = 0; assertEquals("b", again { if (n++ == 0) throw java.io.IOException("dropped"); "b" }); assertEquals(2, n)
+        n = 0; assertTrue(runCatching { again { n++; throw Trouble("empty", "nothing") } }.isFailure); assertEquals("Only once", 2, n)
+        n = 0; runCatching { again { n++; error("a mistake") } }; assertEquals("A mistake stays one", 1, n)
     }
 
     @Test fun readsShorts() {

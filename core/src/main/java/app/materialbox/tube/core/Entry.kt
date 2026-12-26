@@ -182,7 +182,7 @@ class Entry(app: Context, pack: String) : BiFunction<String, String, String> {
     }
 
     private fun about(id: String): JSONObject {
-        val m = youtube.mediaItemService.getMetadata(id) ?: throw Trouble("empty", "YouTube said nothing about this video")
+        val m = again { youtube.mediaItemService.getMetadata(id) ?: throw Trouble("empty", "YouTube said nothing about this video") }
         return JSONObject().put("title", m.title).put("author", m.author).put("authorImage", m.authorImageUrl).put("channelId", m.channelId).put("description", m.description)
             .put("views", m.viewCount).put("published", m.publishedDate).put("likes", m.likeCount).put("subscribers", m.subscriberCount).put("next", groups(m.suggestions))
             .put("liked", m.likeStatus).put("comments", m.commentsKey).put("subscribed", m.isSubscribed)

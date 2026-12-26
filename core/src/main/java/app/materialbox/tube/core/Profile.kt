@@ -152,7 +152,12 @@ internal class Profile(private val ask: (JSONObject) -> JSONObject = ::browse) {
 }
 
 /** What YouTube's website would be told. */
-internal fun web(path: String, about: JSONObject): JSONObject {
+internal fun web(path: String, about: JSONObject): JSONObject = again { askWeb(path, about) }
+
+/** YouTube drops a request now and then, and answers the same one a moment later. */
+internal fun <T> again(ask: () -> T): T = try { ask() } catch (e: Exception) { if (e !is IOException && e !is Trouble) throw e; Thread.sleep(700); ask() }
+
+private fun askWeb(path: String, about: JSONObject): JSONObject {
     about.put("context", JSONObject().put("client", JSONObject().put("clientName", "WEB").put("clientVersion", "2.20261201.00.00").put("hl", "en").put("gl", "US")))
     val c = URL("https://www.youtube.com/youtubei/v1/$path?prettyPrint=false").openConnection() as HttpURLConnection
     try {
