@@ -125,6 +125,23 @@ class PlayerTest {
         assertEquals(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, rule.activity.requestedOrientation)
     }
 
+    /** The app was closed with a video open: it waits in the small player until it's wanted. */
+    @Test fun waitsWhereItWasLeft() {
+        val file = java.io.File(context.filesDir, "open.json"); val list = kotlinx.serialization.builtins.ListSerializer(Item.serializer())
+        fun kept() = app.materialbox.tube.data.Kept(file, list, emptyList(), scope)
+        prefs.reached("a", 60_000, 600_000); file.writeText("""[{"video":"a","title":"First"}]""")
+        rule.runOnUiThread { playing.remember(kept()) }
+        rule.setContent { TubeTheme { if (playing.state.collectAsState().value.item != null) PlayerHost(playing, prefs, app.materialbox.tube.data.Subscriptions(context.cacheDir, YouTube { error("not asked") }, CoroutineScope(SupervisorJob())), false, 16.dp, null, {}) } }
+        settle(); assertTrue(small()); assertTrue(playing.waiting); assertFalse(playing.state.value.playing); assertNull(playing.player.value)
+        assertEquals(60_000L, playing.position); assertEquals(600_000L, playing.state.value.lengthMs)
+        // Opening it goes on with it, and it isn't the one before itself.
+        tap(0.4f, 0.945f); assertFalse(playing.waiting); assertFalse(small()); assertFalse(playing.hasPrevious)
+        // Closing the app again keeps it; swiping it away doesn't.
+        rule.runOnUiThread { playing.leave() }; assertTrue(playing.waiting); assertEquals("a", playing.state.value.item?.video); assertNull(playing.player.value)
+        rule.runOnUiThread { playing.close() }; assertNull(playing.state.value.item)
+        rule.waitUntil(5_000) { file.readText() == "[]" }
+    }
+
     @Test fun choicesAndPlacesAreKept() {
         prefs.change { copy(autoplay = false, leaving = Leaving.SOUND, quality = 720, skipping = Skipping.BUTTON, parts = setOf(Part.INTRO), subtitles = "English") }
         assertEquals(prefs.choices.value, Prefs(context).choices.value)

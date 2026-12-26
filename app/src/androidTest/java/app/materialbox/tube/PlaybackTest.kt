@@ -153,6 +153,13 @@ class PlaybackTest {
         assertTrue("Without the picture", main { C.TRACK_TYPE_VIDEO in playing.player.value!!.trackSelectionParameters.disabledTrackTypes })
     }
 
+    @Test fun waitsAfterTheAppIsClosed() {
+        val notes = app.getSystemService(NotificationManager::class.java)
+        open("later"); main { playing.seekTo(20_000) }; until("it's there") { playing.position > 20_500 && !state.loading }
+        main { playing.leave() }; until("the notification is gone") { notes.activeNotifications.isEmpty() }; assertTrue(main { playing.waiting }); assertEquals("later", state.item?.video)
+        main { playing.toggle() }; until("it goes on") { state.playing && !state.loading && playing.position > 20_500 }
+    }
+
     @Test fun picksUpWhereItWasLeft() {
         open("place"); main { playing.seekTo(20_000) }; until("it's there") { playing.position > 20_500 && !state.loading }
         main { playing.close() }; assertNotNull(app.container.prefs.watched.value["place"])

@@ -96,10 +96,12 @@ internal fun PlayerHost(playing: Playing, prefs: Prefs, subscriptions: Subscript
     val comments = remember(s.item?.video, s.about?.comments) { s.about?.comments?.let(playing::comments) }; var reading by remember(comments) { mutableStateOf(false) }
     val activity = LocalActivity.current as ComponentActivity
     val ui = remember { PlayerUi() }
-    val motion = rememberPlayerMotion(PlayerMode.WATCH, ui, activity.isInPictureInPictureMode, rising = s.video == null)
+    val motion = rememberPlayerMotion(if (playing.waiting) PlayerMode.MINI else PlayerMode.WATCH, ui, activity.isInPictureInPictureMode, rising = s.video == null)
     val density = LocalDensity.current; val haze = rememberHazeState(); val saving = rememberPowerSave()
 
-    LaunchedEffect(playing.opened) { if (!motion.full && motion.mini.value > 0f) motion.fromMini() }
+    // One from before waits in the small player, and goes on once it's opened.
+    LaunchedEffect(motion.isMini) { if (!motion.isMini) playing.wake() }
+    LaunchedEffect(playing.opened) { if (playing.opened == playing.raised) return@LaunchedEffect; playing.raised = playing.opened; if (!motion.full && motion.mini.value > 0f) motion.fromMini() }
     LifecycleStartEffect(playing) {
         playing.seen = true; playing.watch()
         onStopOrDispose {

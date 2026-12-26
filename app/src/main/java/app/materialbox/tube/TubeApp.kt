@@ -54,6 +54,7 @@ class AppContainer(app: Application) {
     private val watching = Watching(youtube, scope) { accounts.me.value != null && prefs.choices.value.history }
     val downloads = Downloads(File(app.filesDir, "downloads"), youtube, http, scope, DownloadsService.usable(app, prefs.choices.map { it.wifiOnly }), ::streamsOf) { DownloadsService.start(app) }
     val playing = Playing(app, youtube, http, prefs, scope, downloads, watching::reached, { a -> if (a.subscribed) a.channelId?.let { subscriptions.learn(Channel(it, a.author.orEmpty(), a.authorImage)) } }) { v -> if (history.state.value.firstOrNull()?.video != v.video) history.change { l -> (listOf(v) + l.filter { it.video != v.video }).take(300) } }
+    init { playing.remember(Kept(File(app.filesDir, "open.json"), ListSerializer(Item.serializer()), emptyList(), scope)) }
     val updates = Updates(app, http, scope)
 
     init { scope.launch { accounts.me.map { it?.name to it?.about }.distinctUntilChanged().drop(1).collect { subscriptions.changed() } } }

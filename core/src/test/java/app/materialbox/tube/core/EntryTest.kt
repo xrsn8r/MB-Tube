@@ -51,6 +51,23 @@ class EntryTest {
         assertTrue(refused(IllegalStateException(RuntimeException("{\"error\": \"invalid_grant\"}")))); assertTrue(!refused(IOException("reset")))
     }
 
+    @Test fun showsAWholeChannel() {
+        assumeTrue(System.getenv("MB_LIVE") != null)
+        for (id in System.getenv("MB_CHANNELS").orEmpty().ifEmpty { "UCBJycsmduvYEL83R_U4JriQ" }.split(",")) {
+            fun keep(n: String, o: JSONObject) = System.getenv("MB_DUMP")?.let { java.io.File(it, "$n-$id.json").writeText(o.toString()) }
+            val p = ask("profile", "id" to id).getJSONObject("ok"); keep("profile", p); keep("about", ask("profileAbout", "key" to p.getString("more")).getJSONObject("ok"))
+            fun JSONObject.tell() = "shelves " + getJSONArray("shelves").let { a -> (0 until a.length()).map { a.getJSONObject(it).run { optString("title") + ":" + getJSONArray("items").length() } } } + " items " + getJSONArray("items").length() + " orders " + getJSONArray("orders").length() + " next " + has("next") + " like " + getJSONArray("items").optJSONObject(0)
+            println("PROFILE " + JSONObject(p.toString()).apply { remove("first"); remove("tabs"); remove("more") }); println("PROFILE first " + p.getJSONObject("first").tell().take(700))
+            println("PROFILE about " + ask("profileAbout", "key" to p.getString("more")).toString().take(900))
+            val tabs = p.getJSONArray("tabs")
+            for (i in 0 until tabs.length()) { val t = tabs.getJSONObject(i); val page = ask("profileTab", "id" to id, "key" to t.getString("key")).getJSONObject("ok"); keep("tab" + t.getString("title"), page); println("PROFILE tab " + t.getString("title") + " " + page.tell().take(700))
+                if (page.has("next")) println("PROFILE   more " + ask("profileMore", "key" to page.getString("next")).getJSONObject("ok").tell().take(160))
+                if (page.getJSONArray("orders").length() > 1) println("PROFILE   ordered " + ask("profileMore", "key" to page.getJSONArray("orders").getJSONObject(1).getString("key")).getJSONObject("ok").tell().take(260)) }
+            ask("profileTab", "id" to id, "key" to (0 until tabs.length()).map(tabs::getJSONObject).first { it.getString("title") == "Playlists" }.getString("key")).getJSONObject("ok").getJSONArray("items").getJSONObject(0).getString("playlist").let { println("PROFILE list " + ask("playlist", "id" to "VL$it").toString().take(300)) }
+            println("PROFILE found " + ask("profileTab", "id" to id, "key" to p.getString("search"), "text" to "best").getJSONObject("ok").tell().take(300))
+        }
+    }
+
     @Test fun getsASignInCode() {
         assumeTrue(System.getenv("MB_LIVE") != null)
         // The code comes by way of the main thread, which is this one.

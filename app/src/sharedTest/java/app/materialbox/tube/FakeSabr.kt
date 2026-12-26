@@ -24,7 +24,7 @@ class FakeSabr {
         val head = all.toString(Charsets.ISO_8859_1).indexOf("moof") - 4
         val index = Sabr.indexOf(all.copyOf(head), mime)
     }
-    private val tracks = listOf(Track(134, "video/mp4", "sabr-picture.mp4", "width=\"640\" height=\"360\"", "mp4v.20.9"), Track(140, "audio/mp4", "sabr-sound.mp4", "audioSamplingRate=\"44100\"", "mp4a.40.2"))
+    private val tracks = listOf(Track(134, "video/mp4", "sabr-picture.mp4", "width=\"320\" height=\"180\"", "avc1.42C01E"), Track(140, "audio/mp4", "sabr-sound.mp4", "audioSamplingRate=\"44100\"", "mp4a.40.2"))
     val files = tracks.map { it.all }
 
     val info = Video.Sabr("https://sabr.test/play?x=1", "Y29uZmln", null, Video.Sabr.Client("VISIONOS", "1.0"), tracks.map { Video.Sabr.Format(it.itag, 7, null, it.all.size.toLong(), it.mime, it.head.toLong()) })

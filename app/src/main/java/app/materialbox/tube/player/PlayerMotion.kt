@@ -123,5 +123,5 @@ internal class PlayerMotion(modeState: MutableState<PlayerMode>, private val ui:
 internal fun rememberPlayerMotion(start: PlayerMode, ui: PlayerUi, inPip: Boolean, /** Comes up from the bottom edge. */ rising: Boolean): PlayerMotion {
     val mode = rememberSaveable { mutableStateOf(start) }
     val scope = rememberCoroutineScope()
-    return remember { PlayerMotion(mode, ui, scope, inPip, if (rising || mode.value == PlayerMode.MINI) 1f else 0f) }
+    return remember { if (start == PlayerMode.MINI) mode.value = start; PlayerMotion(mode, ui, scope, inPip, if (rising || mode.value == PlayerMode.MINI) 1f else 0f) }
 }

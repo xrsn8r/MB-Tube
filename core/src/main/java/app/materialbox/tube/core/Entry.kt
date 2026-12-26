@@ -1,7 +1,8 @@
 package app.materialbox.tube.core
 
 import android.content.Context
-import com.liskovsoft.youtubeapi.service.data.YouTubeMediaFormat
+import com.liskovsoft.youtubeapi.service.data
+.YouTubeMediaFormat
 import com.liskovsoft.mediaserviceinterfaces.data.MediaGroup
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItem
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItemFormatInfo
@@ -26,6 +27,7 @@ class Entry(app: Context, pack: String) : BiFunction<String, String, String> {
     /** Lists that can go on: SmartTube wants its own object back for the next page. */
     private val lists = object : LinkedHashMap<String, MediaGroup>() { override fun removeEldestEntry(e: MutableMap.MutableEntry<String, MediaGroup>) = size > 60 }
     private var given = 0
+    private val profile = Profile()
     private val account by lazy { AccountCalls(youtube) }
 
     init { GlobalPreferences.instance(context) }
@@ -51,6 +53,11 @@ class Entry(app: Context, pack: String) : BiFunction<String, String, String> {
         "home" -> groups(youtube.contentService.home)
         "topic" -> groups(topic(a.getString("name")))
         "channel" -> groups(firstPage(youtube.contentService.getChannelObserve(a.getString("id"))))
+        // A channel's page the way the website has it, and what's on each of its tabs.
+        "profile" -> profile.of(a.getString("id"))
+        "profileAbout" -> profile.about(a.getString("key"))
+        "profileTab" -> profile.tab(a.getString("id"), a.getString("key"), a.optString("text").ifEmpty { null })
+        "profileMore" -> profile.more(a.getString("key"))
         // The newest videos of these channels, from their public feeds: no account needed.
         "feed" -> youtube.contentService.getRssFeed(*a.getJSONArray("channels").let { c -> Array(c.length(), c::getString) })?.let(::group) ?: JSONObject().put("items", JSONArray())
         "more" -> {

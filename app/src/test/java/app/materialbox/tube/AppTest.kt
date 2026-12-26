@@ -1,5 +1,6 @@
 package app.materialbox.tube
 
+import app.materialbox.tube.data.Item
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
@@ -86,6 +87,14 @@ class AppTest {
         rule.onNodeWithContentDescription("Show tabs").performClick(); rule.waitUntilDoesNotExist(hasContentDescription("Show tabs"), 5_000); rule.onNodeWithContentDescription("Subscriptions").assertExists()
         list.performTouchInput { swipeUp(bottom * 0.7f, bottom * 0.3f) }; rule.waitUntilAtLeastOneExists(hasContentDescription("Show tabs"), 5_000)
         list.performTouchInput { swipeDown(bottom * 0.3f, bottom * 0.5f) }; rule.waitUntilDoesNotExist(hasContentDescription("Show tabs"), 5_000)
+    }
+
+    /** After the app was closed, its last video is over the tabs. */
+    @Test fun theLastVideoWaitsOverTheTabs() {
+        rule.runOnUiThread { container.prefs.reached("popular", 200_000, 600_000); container.playing.open(Item("popular", title = "Building a small boat", about = "Saltwind Workshop")); container.playing.leave() }
+        rule.setContent { CompositionLocalProvider(LocalAppContainer provides container) { TubeTheme { AppRoot() } } }
+        wait("Building a small boat"); rule.onNodeWithContentDescription("Close player").assertExists(); assertTrue(container.playing.waiting); shoot("waiting")
+        rule.onNodeWithContentDescription("Close player").performClick(); rule.waitUntilDoesNotExist(hasText("Building a small boat"), 5_000)
     }
 
     @Test fun choosesInASheet() {

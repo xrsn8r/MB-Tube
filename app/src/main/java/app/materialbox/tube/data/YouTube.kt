@@ -20,6 +20,7 @@ data class Item(
     val published: Long? = null,
     /** How to open a followed channel when YouTube doesn't say which one it is. */
     val key: String? = null, /** A followed channel with something new. */ val fresh: Boolean = false,
+    val post: Post? = null,
 )
 
 /** [list] is there when it goes on. */
@@ -89,10 +90,14 @@ class YouTube(private val core: suspend () -> Core) {
     suspend fun topic(name: String): List<Group> = ask("topic", ListSerializer(Group.serializer()), "name" to JsonPrimitive(name))
     /** Everything on a channel's page, in the parts YouTube shows. */
     suspend fun channel(id: String): List<Group> = ask("channel", ListSerializer(Group.serializer()), "id" to JsonPrimitive(id))
-    /** The newest videos of these channels together. */
-    suspend fun feed(channels: List<String>): Group = ask("feed", Group.serializer(), "channels" to JsonArray(channels.map(::JsonPrimitive)))
     /** A channel's picture and how many follow it, which its own page doesn't tell. */
     suspend fun card(id: String, title: String): Item? = search(title).flatMap { it.items }.firstOrNull { it.video == null && it.channel == id }
+    suspend fun profile(id: String): Profile = ask("profile", Profile.serializer(), "id" to JsonPrimitive(id))
+    suspend fun profileAbout(key: String): ProfileAbout = ask("profileAbout", ProfileAbout.serializer(), "key" to JsonPrimitive(key))
+    suspend fun profileTab(id: String, key: String, text: String? = null): ProfilePage = ask("profileTab", ProfilePage.serializer(), "id" to JsonPrimitive(id), "key" to JsonPrimitive(key), "text" to JsonPrimitive(text.orEmpty()))
+    suspend fun profileMore(key: String): ProfilePage = ask("profileMore", ProfilePage.serializer(), "key" to JsonPrimitive(key))
+    /** The newest videos of these channels together. */
+    suspend fun feed(channels: List<String>): Group = ask("feed", Group.serializer(), "channels" to JsonArray(channels.map(::JsonPrimitive)))
 
     suspend fun comments(key: String): CommentPage = ask("comments", CommentPage.serializer(), "key" to JsonPrimitive(key))
     suspend fun page(key: String): Group = ask("page", Group.serializer(), "key" to JsonPrimitive(key))

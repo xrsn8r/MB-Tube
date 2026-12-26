@@ -1,5 +1,16 @@
 package app.materialbox.tube
 
+import app.materialbox.tube.data.id
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performTextInput
+import app.materialbox.tube.data.ProfilePage
+import app.materialbox.tube.data.ProfileAbout
+import app.materialbox.tube.data.Profile
+import app.materialbox.tube.data.Post
+import app.materialbox.tube.ui.TabState
+import app.materialbox.tube.ui.Open
+import app.materialbox.tube.ui.ChannelDo
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.performTouchInput
 import app.materialbox.tube.data.Channel
@@ -130,11 +141,41 @@ class ScreensTest {
         rule.onNodeWithText("Open a file").performClick(); assertTrue(asked)
     }
 
+    /** With MB_DUMP, real answers of the core's. */
+    @Test fun readsWhatTheCoreGives() {
+        val all = java.io.File(System.getenv("MB_DUMP") ?: return).listFiles()!!.filter { it.extension == "json" }; val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+        for (f in all) when (f.name.substringBefore('-')) {
+            "profile" -> json.decodeFromString(Profile.serializer(), f.readText()).let { println("READ ${f.name} ${it.title} ${it.tabs.map { t -> t.title }} ${it.first?.shelves?.size}") }
+            "about" -> println("READ ${f.name} " + json.decodeFromString(ProfileAbout.serializer(), f.readText()).links.size)
+            else -> json.decodeFromString(ProfilePage.serializer(), f.readText()).let { p -> println("READ ${f.name} ${p.items.size} ${p.orders.map { it.title to it.on }} next ${p.next != null}"); assertTrue(p.items.all { it.id.isNotEmpty() }) }
+        }
+        assertTrue(all.isNotEmpty())
+    }
+
+    private val saltwind = Channel("UC" + "s".repeat(22), "Saltwind Workshop")
+    private val shorts = (1..5).map { Item("sh$it", title = "A tiny knot, part $it", about = "${it}2K views", short = true) }
+    private val lists = listOf(Item(playlist = "PL1", title = "Boats from start to finish", about = "24 videos"), Item(playlist = "PL2", title = "Tools", about = "8 videos"))
+    private val posts = listOf(Item(title = "", post = Post("p1", "The new workshop is open.\nCome and have a look, there's tea.", "2 days ago", "1.2K", "84", listOf("https://x.test/a.jpg", "https://x.test/b.jpg"))), Item(title = "", post = Post("p2", "What should we build next?", "3 weeks ago", "310", "92", poll = listOf("A rowing boat", "A kite"), votes = "4K votes")))
+    private val profile = Profile("Saltwind Workshop", banner = "https://x.test/b.jpg", handle = "@saltwind", subscribers = "310K subscribers", videos = "117 videos", verified = true, description = "We build small boats by the sea.\nNew videos on Fridays.", link = "saltwind.test and 2 more links", more = "m", search = "s",
+        tabs = listOf("Home", "Videos", "Shorts", "Playlists", "Posts").map { Profile.Tab(it, it) })
+    private val home = ProfilePage(listOf(ProfilePage.Shelf("Videos", some), ProfilePage.Shelf("Shorts", shorts), ProfilePage.Shelf("Created playlists", lists), ProfilePage.Shelf("Posts", posts), ProfilePage.Shelf("Friends", listOf(Item(channel = "UC2", title = "Ivy Lane")))), some.take(1))
+
     @Test fun aChannel() {
-        var part = 0; var followed = false
-        show("channel") { ChannelPage(Channel("UC" + "s".repeat(22), "Saltwind Workshop"), ChannelState("UC1", Item(channel = "UC1", title = "Saltwind Workshop", about = "@saltwind • 310K subscribers"), listOf(Group("Videos", some), Group("Past live streams", some)), false), 0, StreamState(some), false, emptyMap(), { followed = true }, { part = it }, {}, {}, {}, {}) }
-        rule.onNodeWithText("310K subscribers").assertIsDisplayed()
-        rule.onNodeWithText("Past live streams").performClick(); assertEquals(1, part); rule.onNodeWithText("Subscribe").performClick(); assertTrue(followed)
+        val s = androidx.compose.runtime.mutableStateOf(ChannelState("UC1", profile, 0, mapOf(0 to TabState(home, false), 1 to TabState(ProfilePage(items = some + (1..6).map { Item("v$it", title = "Boat number $it", about = "${it}K views") }, orders = listOf(ProfilePage.Order("Latest", "l", true), ProfilePage.Order("Popular", "p"))), false),
+            2 to TabState(ProfilePage(items = shorts), false), 3 to TabState(ProfilePage(items = lists), false), 4 to TabState(ProfilePage(items = posts), false)), loading = false))
+        var followed = false; var order = ""; var list = ""; var asked = false
+        show("channel") { ChannelPage(saltwind, s.value, false, emptyMap(), ChannelDo({ followed = true }, { s.value = s.value.copy(tab = it) }, { order = it }, onAbout = { asked = true; s.value = s.value.copy(about = ProfileAbout(profile.description, "Joined Mar 21, 2008", "5M views", "Norway", listOf(ProfileAbout.Link("Our site", "saltwind.test", "https://saltwind.test")))) }, onSeek = { s.value = s.value.copy(sought = it, found = TabState(ProfilePage(items = if (it.isNullOrBlank()) emptyList() else some), false)) }, open = Open(list = { t, id -> list = "$t $id" }))) }
+        rule.onNodeWithText("310K subscribers · 117 videos").assertIsDisplayed(); rule.onNodeWithText("@saltwind").assertIsDisplayed(); rule.onNodeWithText("Subscribe").performClick(); assertTrue(followed)
+        fun shoot(n: String) { rule.waitForIdle(); System.getenv("MB_SHOTS")?.let { d -> java.io.File(d, "tube-channel-$n.png").outputStream().use { o -> rule.onRoot().captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 90, o) } } }
+        for (t in listOf("Videos", "Shorts", "Playlists", "Posts")) { rule.onAllNodesWithText(t)[0].performClick(); shoot(t.lowercase()) }
+        rule.onNodeWithText("The new workshop is open.", substring = true).assertExists()
+        rule.onAllNodesWithText("Playlists")[0].performClick(); rule.waitForIdle(); rule.onNodeWithText("Tools").performClick(); assertEquals("Tools VLPL2", list)
+        rule.onAllNodesWithText("Videos")[0].performClick(); rule.waitForIdle(); rule.onNodeWithText("Popular").performClick(); assertEquals("p", order)
+        // Scrolled down, the name and the tabs stay at the top.
+        rule.onNode(androidx.compose.ui.test.hasScrollToIndexAction()).performTouchInput { swipeUp(bottom * 0.8f, bottom * 0.2f) }; shoot("scrolled"); rule.onAllNodesWithText("Posts")[0].assertIsDisplayed(); rule.onAllNodesWithText("Saltwind Workshop")[0].assertIsDisplayed()
+        rule.onNodeWithContentDescription("Search this channel").performClick(); rule.onNode(androidx.compose.ui.test.hasSetTextAction()).run { performTextInput("lens"); performImeAction() }; rule.waitForIdle(); assertEquals("lens", s.value.sought); shoot("found")
+        rule.onNodeWithContentDescription("Back to the channel").performClick(); rule.waitForIdle(); assertEquals(null, s.value.sought)
+        rule.onNode(androidx.compose.ui.test.hasScrollToIndexAction()).performScrollToIndex(0); rule.onNodeWithText("We build small boats by the sea.").performClick(); assertTrue(asked); rule.waitForIdle(); rule.onNodeWithText("Our site").assertIsDisplayed()
     }
 
     @Test fun startingOnHome() {

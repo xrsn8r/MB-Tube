@@ -83,6 +83,7 @@ private fun BoxScope.Pages() {
     } }
     val compact = small && barred
     val play = { v: Item -> focus.clearFocus(); container.playing.open(v) }
+    val list = { title: String, id: String -> nav.navigate(ListRoute(title, id)) { launchSingleTop = true } }
     val channel = { c: Channel -> focus.clearFocus(); nav.navigate(ChannelRoute(c.id, c.title, c.image)) { launchSingleTop = true } }
     CompositionLocalProvider(LocalBottomSpace provides if (open) MiniHeight + 12.dp else 0.dp) {
         Box(Modifier.fillMaxSize().nestedScroll(shrink).hazeSource(haze).background(MaterialTheme.colorScheme.background)) {
@@ -97,7 +98,7 @@ private fun BoxScope.Pages() {
                 composable<YouRoute> { Page(slides, "YouRoute") { YouScreen(play, onList = { title, id -> nav.navigate(ListRoute(title, id)) { launchSingleTop = true } }, onDownloads = { nav.navigate(DownloadsRoute) { launchSingleTop = true } }) } }
                 composable<DownloadsRoute> { Page(slides, "DownloadsRoute") { DownloadsScreen(play, onBack = { nav.popBackStack() }) } }
                 composable<ListRoute> { e -> Page(slides, "ListRoute") { val r = e.toRoute<ListRoute>(); ListScreen(r.title, r.id, play, onBack = { nav.popBackStack() }) } }
-                composable<ChannelRoute> { e -> Page(slides, "ChannelRoute") { val r = e.toRoute<ChannelRoute>(); ChannelScreen(Channel(r.id, r.title, r.image), play, onBack = { nav.popBackStack() }) } }
+                composable<ChannelRoute> { e -> Page(slides, "ChannelRoute") { val r = e.toRoute<ChannelRoute>(); ChannelScreen(Channel(r.id, r.title, r.image), play, channel, onList = list, onBack = { nav.popBackStack() }) } }
                 composable<SettingsRoute> { Page(slides) { SettingsScreen(onBack = { nav.popBackStack() }) } }
             }
         }

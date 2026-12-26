@@ -23,8 +23,8 @@ class PlaybackService : MediaSessionService() {
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = playing.session
 
-    /** Swiped away from the recent apps: over. */
-    override fun onTaskRemoved(rootIntent: Intent?) { playing.close(); stopSelf() }
+    /** Swiped away from the recent apps. */
+    override fun onTaskRemoved(rootIntent: Intent?) { playing.leave(); stopSelf() }
 
     override fun onDestroy() { running = null; super.onDestroy() }
 

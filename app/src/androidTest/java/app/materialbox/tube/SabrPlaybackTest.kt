@@ -44,7 +44,7 @@ class SabrPlaybackTest {
         try {
             main { playing.open(Item("new", title = "New")) }
             until("plays: ${main { playing.state.value.trouble }}") { playing.state.value.playing && !playing.state.value.loading && playing.position > 1_500 }
-            main { val t = playing.player.value!!.currentTracks; assertTrue(t.isTypeSelected(C.TRACK_TYPE_VIDEO)); assertTrue(t.isTypeSelected(C.TRACK_TYPE_AUDIO)); playing.seekTo(30_000) }
+            main { val t = playing.player.value!!.currentTracks; assertTrue("picture", t.isTypeSelected(C.TRACK_TYPE_VIDEO)); assertTrue("sound", t.isTypeSelected(C.TRACK_TYPE_AUDIO)); playing.seekTo(30_000) }
             until("goes on from there") { playing.position > 31_500 && playing.state.value.trouble == null }
             main { playing.seekTo(8_000) }; until("and back") { playing.position in 9_000..20_000 && playing.state.value.trouble == null }
         } finally { main { playing.close() }; scope.cancel(); folder.deleteRecursively() }
