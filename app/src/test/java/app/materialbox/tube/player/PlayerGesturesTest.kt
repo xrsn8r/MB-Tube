@@ -73,6 +73,19 @@ class PlayerGesturesTest {
         assertEquals(DragAxis.HORIZONTAL, r.ended)
     }
 
+    /** On a busy phone most of a quick flick can arrive only as the finger lifts. */
+    @Test fun whatTheFingerMovedAsItLiftedCounts() {
+        val r = setUp(); val zone = compose.onNodeWithTag("zone")
+        zone.performTouchInput { down(Offset(200f, 280f)); advanceEventTime(40); moveBy(Offset(0f, -20f)); advanceEventTime(40); updatePointerBy(0, Offset(0f, -160f)); up() }
+        compose.waitForIdle(); assertEquals(DragAxis.VERTICAL, r.ended); assertEquals(-180f, r.lastTotal.y, 0.5f)
+        r.ended = null; r.axes.clear()
+        zone.performTouchInput { down(Offset(200f, 280f)); advanceEventTime(80); updatePointerBy(0, Offset(0f, -180f)); up() }
+        compose.waitForIdle(); assertEquals(DragAxis.VERTICAL, r.ended); assertEquals(-180f, r.lastTotal.y, 0.5f)
+        r.ended = null; r.axes.clear()
+        zone.performTouchInput { down(Offset(200f, 280f)); advanceEventTime(40); up() }
+        compose.waitForIdle(); assertEquals("A tap is no swipe", null, r.ended)
+    }
+
     @Test fun rejectedSwipeIsIgnored() {
         // Like a swipe down from the top edge (left to the notification shade).
         val r = setUp(accept = { start, axis, total -> !(axis == DragAxis.VERTICAL && total.y > 0 && start.y < 100f) })

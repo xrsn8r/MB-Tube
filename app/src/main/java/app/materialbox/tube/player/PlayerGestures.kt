@@ -48,6 +48,7 @@ internal fun Modifier.axisLockedDrag(
         val tracker = VelocityTracker().apply { addPosition(down.uptimeMillis, startScreen) }
         val slop = viewConfiguration.touchSlop
         var total = Offset.Zero
+        var last = startScreen
         var axis: DragAxis? = null
         var rejected = false
         while (true) {
@@ -57,29 +58,27 @@ internal fun Modifier.axisLockedDrag(
                 axis?.let(onCancel)
                 break
             }
-            if (!change.pressed) {
-                if (rejected) change.consume()
-                axis?.let { a ->
-                    change.consume()
-                    onEnd(a, total, tracker.calculateVelocity())
-                }
-                break
-            }
             // Something above (a slider, a button) took this pointer before we committed.
             if (axis == null && !rejected && change.isConsumed) break
             // Turned down (e.g. a horizontal drag in a side zone): swallow it so it doesn't end as a tap.
-            if (rejected) { change.consume(); continue }
+            if (rejected) { change.consume(); if (change.pressed) continue else break }
+            // What it moved while lifting counts too: of a quick flick on a busy phone that can be most of it.
             val now = screen(change.position)
-            tracker.addPosition(change.uptimeMillis, now)
-            total = now - startScreen
+            val moved = now != last
+            if (change.pressed || moved) {
+                change.historical.forEach { tracker.addPosition(it.uptimeMillis, screen(it.position)) }
+                tracker.addPosition(change.uptimeMillis, now)
+                total = now - startScreen; last = now
+            }
             if (axis == null) {
-                if (abs(total.x) < slop && abs(total.y) < slop) continue
+                if (abs(total.x) < slop && abs(total.y) < slop) { if (change.pressed) continue else break }
                 val candidate = if (abs(total.x) > abs(total.y)) DragAxis.HORIZONTAL else DragAxis.VERTICAL
-                if (!accept(start, candidate, total)) { rejected = true; change.consume(); continue }
+                if (!accept(start, candidate, total)) { rejected = true; change.consume(); if (change.pressed) continue else break }
                 axis = candidate
             }
             change.consume()
-            onDrag(axis, start, total)
+            if (change.pressed || moved) onDrag(axis, start, total)
+            if (!change.pressed) { onEnd(axis, total, tracker.calculateVelocity()); break }
         }
     }
     }

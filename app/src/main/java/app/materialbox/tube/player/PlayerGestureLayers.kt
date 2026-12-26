@@ -227,7 +227,7 @@ internal fun WatchViewGestures(playing: Playing, motion: PlayerMotion, ui: Playe
                     onEnd = { axis, total, velocity ->
                         if (axis == DragAxis.HORIZONTAL) { playing.seekTo(drag.seekTarget); ui.feedback = null }
                         else if (drag.down) {
-                            val commit = velocity.y > flingPx || (motion.mini.value > COMMIT_FRACTION && velocity.y > -flingPx)
+                            val commit = velocity.y > flingPx || (total.y / motion.miniRangePx > COMMIT_FRACTION && velocity.y > -flingPx)
                             if (commit) motion.toMini() else motion.scope.launch { motion.mini.animateTo(0f, spring(stiffness = Spring.StiffnessMedium)) }
                         } else {
                             val commit = velocity.y < -upPx || (-total.y > enoughPx && velocity.y < flingPx)
