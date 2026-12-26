@@ -37,7 +37,7 @@ private val SPEEDS = listOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
 @Composable
 internal fun PlayerSheet(sheet: Sheet, s: PlayState, at: Long, playing: Playing, onDismiss: () -> Unit) {
     val (title, choices) = when (sheet) {
-        Sheet.QUALITY -> "Quality" to listOf(Choice("Auto", s.size == null, "Follows your connection, up to the size in Settings") { playing.size(null) }) + s.offer.sizes.map { Choice(sizeName(it), s.size == it) { playing.size(it) } }
+        Sheet.QUALITY -> "Quality" to listOf(Choice("Auto", s.size == null, "The size in Settings, lower when your connection can't keep up") { playing.size(null) }) + s.offer.sizes.map { Choice(sizeName(it), s.size == it) { playing.size(it) } }
         Sheet.SUBTITLES -> "Subtitles" to listOf(Choice("Off", s.offer.subtitles.none { it.on }) { playing.subtitles(null) }) + s.offer.subtitles.map { Choice(it.label, it.on) { playing.subtitles(it) } }
         Sheet.AUDIO -> "Spoken language" to s.offer.audio.map { Choice(it.label, it.on) { playing.audio(it) } }
         Sheet.SPEED -> "Speed" to SPEEDS.map { Choice(if (it == 1f) "Normal" else speedName(it), s.speed == it) { playing.speed(it) } }

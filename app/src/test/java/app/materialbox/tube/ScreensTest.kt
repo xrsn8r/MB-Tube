@@ -200,7 +200,7 @@ class ScreensTest {
     @Test fun aSizeForEachConnection() {
         val c = androidx.compose.runtime.mutableStateOf(Choices())
         show("settings-new") { Settings(c.value, { c.value = c.value.it() }, CoresState(), false, UpdateState.UpToDate, {}, {}, {}, {}, {}, {}) }
-        rule.onNodeWithText("Largest picture on mobile data").assertIsDisplayed(); rule.onNodeWithText("360p").performClick(); assertEquals(360, c.value.mobile); assertEquals(1080, c.value.quality)
+        rule.onNodeWithText("Picture size on mobile data").assertIsDisplayed(); rule.onNodeWithText("360p").performClick(); assertEquals(360, c.value.mobile); assertEquals(1080, c.value.quality)
         rule.onNodeWithText("DeArrow").performScrollTo(); shoot("settings-dearrow")
     }
 

@@ -72,8 +72,9 @@ internal fun Settings(choices: Choices, onChange: (Choices.() -> Choices) -> Uni
             Switched("Pure black", if (choices.look == Look.LIGHT) "Used with the dark theme" else "A real black background whenever it's dark. Saves battery on OLED screens.", choices.black) { onChange { copy(black = it) } }
         }
         Card("Player") {
-            Ask("Largest picture on Wi-Fi") { listOf(480, 720, 1080, 1440, 2160).forEach { Chip(sizeName(it), choices.quality == it) { onChange { copy(quality = it) } } } }
-            Ask("Largest picture on mobile data") { listOf(240, 360, 480, 720, 1080, 1440, 2160).forEach { Chip(sizeName(it), choices.mobile == it) { onChange { copy(mobile = it) } } } }
+            Ask("Picture size on Wi-Fi") { listOf(480, 720, 1080, 1440, 2160).forEach { Chip(sizeName(it), choices.quality == it) { onChange { copy(quality = it) } } } }
+            Ask("Picture size on mobile data") { listOf(240, 360, 480, 720, 1080, 1440, 2160).forEach { Chip(sizeName(it), choices.mobile == it) { onChange { copy(mobile = it) } } } }
+            Quiet("Videos open in this size, or the closest one below it. It only goes lower when your connection can't keep up.")
             Ask("When you leave the app") { Leaving.entries.forEach { Chip(it.label, choices.leaving == it) { onChange { copy(leaving = it) } } } }
             Switched("Play the next video", "Starts what's up next when a video ends", choices.autoplay) { onChange { copy(autoplay = it) } }
             Switched("Glow", "The picture's colours spread around it. Off in Battery Saver.", choices.glow) { onChange { copy(glow = it) } }

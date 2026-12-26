@@ -16,7 +16,7 @@ YouTube for Android in the MaterialBox style.
 - **Downloads:** save videos in the size you pick and watch them without a connection, subtitles included. They wait for Wi-Fi unless you say otherwise.
 - **SponsorBlock:** skips the parts you choose, or offers a button.
 - **New videos:** a notification when a channel has one, for all channels or those whose bell you turn on. It looks about once an hour.
-- **Wi-Fi and mobile data:** a largest picture size for each. It changes along with the connection.
+- **Wi-Fi and mobile data:** a picture size for each. It only goes lower when the connection can't keep up.
 - **DeArrow and Return YouTube Dislike:** clearer titles and pictures, and about how many dislikes a video has. Each can be turned off.
 - **Also:** chapters, subtitles, other spoken languages, quality, speed, a sleep timer, what's up next, and carrying on where you left off, also after the app was closed.
 

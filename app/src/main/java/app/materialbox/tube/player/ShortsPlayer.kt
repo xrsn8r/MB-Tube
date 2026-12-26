@@ -33,11 +33,13 @@ internal class ShortsPlayer(app: Context, http: OkHttpClient, private val scope:
     var trouble by mutableStateOf<String?>(null); private set
     private var job: Job? = null; private var retried = false; private var whole = false
 
+    private val sizing = Sizing(player, scope, quality.coerceAtMost(1080))
+
     init {
         open = this
         player.repeatMode = Player.REPEAT_MODE_ONE
         // Upright, so the size is the same as what a phone shows.
-        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().upTo(quality.coerceAtMost(1080)).setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
         player.addListener(object : Player.Listener {
             override fun onPlayWhenReadyChanged(on: Boolean, reason: Int) { playing = on }
             override fun onPlaybackStateChanged(state: Int) { if (state != Player.STATE_IDLE) loading = state == Player.STATE_BUFFERING }
@@ -47,7 +49,7 @@ internal class ShortsPlayer(app: Context, http: OkHttpClient, private val scope:
     }
 
     /** For another connection. */
-    fun fit(size: Int) { player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().upTo(size.coerceAtMost(1080)).build() }
+    fun fit(size: Int) = sizing.limit(size.coerceAtMost(1080))
 
     internal companion object { /** The one on the screen, for tests. */ var open: ShortsPlayer? = null; private set }
 
@@ -61,7 +63,7 @@ internal class ShortsPlayer(app: Context, http: OkHttpClient, private val scope:
         val one = item ?: return
         job?.cancel(); loading = true; trouble = null
         job = scope.launch {
-            attempt { source(feed.video(one.video!!, fresh), one, from, sabr = retried) }.fold({ player.setMediaSource(it); player.prepare() }, { loading = false; trouble = trouble(it) })
+            attempt { source(feed.video(one.video!!, fresh), one, from, sabr = retried) }.fold({ sizing.begin(null, sizing.limit); player.setMediaSource(it); player.prepare() }, { loading = false; trouble = trouble(it) })
         }
     }
 

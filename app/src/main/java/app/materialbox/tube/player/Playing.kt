@@ -124,10 +124,10 @@ class Playing(private val app: Context, private val youtube: YouTube, http: OkHt
     fun listen() { listening = true; play() }
     fun watch() { listening = false }
 
-    /** The largest picture for the connection there is, and a sign for when that may have changed. */
+    /** The size for the connection there is, and a sign for when that may have changed. */
     internal var largest: () -> Int = { prefs.choices.value.quality }; internal var resized: Flow<*> = emptyFlow<Unit>()
     private var fitting: Job? = null
-    private fun fit() { _player.value?.run { val new = trackSelectionParameters.buildUpon().upTo(largest()).build(); if (new != trackSelectionParameters) trackSelectionParameters = new } }
+    private var sizing: Sizing? = null
     internal var dislikes: suspend (String) -> Long? = { null }
 
     private val history = ArrayDeque<Item>()
@@ -229,7 +229,8 @@ class Playing(private val app: Context, private val youtube: YouTube, http: OkHt
                 val player = _player.value ?: return@fold
                 asking = false
                 _state.update { it.copy(video = video) }
-                player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().clearOverrides().upTo(largest()).setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
+                player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().clearOverrides().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
+                sizing?.begin(_state.value.size, largest())
                 if (video.live) player.setMediaSource(source) else player.setMediaSource(source, at)
                 player.prepare(); if (_state.value.playing) player.play()
             }, { e -> asking = false; _state.update { it.copy(loading = false, playing = false, trouble = trouble(e)) } })
@@ -273,13 +274,8 @@ class Playing(private val app: Context, private val youtube: YouTube, http: OkHt
     /** Double speed while a finger is held down. */
     fun hurry(on: Boolean) { hurried = on; _player.value?.setPlaybackSpeed(if (on) 2f else _state.value.speed) }
 
-    /** One size for this video, or null to follow the connection. */
-    fun size(size: Int?) { _state.update { it.copy(size = size) }; applySize() }
-    private fun applySize() {
-        val player = _player.value ?: return
-        val one = _state.value.size?.let { onlySize(player.currentTracks, it) }
-        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_VIDEO).apply { if (one != null) addOverride(one) }.build()
-    }
+    /** One size for this video, or null for the one in Settings. */
+    fun size(size: Int?) { _state.update { it.copy(size = size) }; sizing?.pick(size) }
 
     /** These subtitles, now and for the next videos; null turns them off. */
     fun subtitles(voice: Voice?) { prefs.change { copy(subtitles = voice?.label) }; applySubtitles(voice) }
@@ -302,7 +298,7 @@ class Playing(private val app: Context, private val youtube: YouTube, http: OkHt
         save(); awake(); waiting = false; _queue.value = emptyList(); kept?.change { emptyList() }
         listOf(opening, loading, ticking, counting, fitting).forEach { it?.cancel() }; ticking = null; asking = false; hurried = false; history.clear()
         session?.let { PlaybackService.withdraw(app, it) }; session = null
-        _player.value.let { p -> _player.value = null; p?.release() }
+        sizing = null; _player.value.let { p -> _player.value = null; p?.release() }
         _state.value = PlayState(speed = _state.value.speed); _at.value = 0
     }
 
@@ -314,7 +310,7 @@ class Playing(private val app: Context, private val youtube: YouTube, http: OkHt
         val player = ExoPlayer.Builder(app).setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
             .setHandleAudioBecomingNoisy(true).setWakeMode(C.WAKE_MODE_NETWORK).setSeekBackIncrementMs(10_000).setSeekForwardIncrementMs(10_000).build()
         player.addListener(Listening(player)); player.setPlaybackSpeed(_state.value.speed)
-        _player.value = player; showPicture(seen); fitting = scope.launch { resized.collect { fit() } }
+        sizing = Sizing(player, scope, largest()); _player.value = player; showPicture(seen); fitting = scope.launch { resized.collect { sizing?.limit(largest()) } }
         session = MediaSession.Builder(app, Outside(player)).setSessionActivity(PendingIntent.getActivity(app, 0, Intent(app, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)).build().also { PlaybackService.publish(app, it) }
     }
 
@@ -336,7 +332,6 @@ class Playing(private val app: Context, private val youtube: YouTube, http: OkHt
             chosen = true
             wanted(offer, prefs.choices.value.subtitles)?.let(::applySubtitles)
             original(offer)?.takeIf { !it.on }?.let(::audio)
-            if (_state.value.size != null) applySize()
         }
         override fun onPlayerError(e: PlaybackException) {
             // Addresses run out after a few hours, and YouTube refuses some: ask for new ones once.
