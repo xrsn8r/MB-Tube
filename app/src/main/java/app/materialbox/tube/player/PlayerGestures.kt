@@ -11,6 +11,7 @@ import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.unit.Velocity
@@ -35,14 +36,19 @@ internal fun Modifier.axisLockedDrag(
     onDrag: (axis: DragAxis, start: Offset, total: Offset) -> Unit,
     onEnd: (axis: DragAxis, total: Offset, velocity: Velocity) -> Unit,
     onCancel: (axis: DragAxis) -> Unit = {},
+    /** Sees the finger before what's inside it does, so a swipe can start on a button too. */
+    first: Boolean = false,
+    /** Drags that belong to something inside it, such as the seek bar. */
+    leave: (start: Offset, axis: DragAxis) -> Boolean = { _, _ -> false },
 ): Modifier {
+    val pass = if (first) PointerEventPass.Initial else PointerEventPass.Main
     // Movement is measured on screen, not in this layout: when the player itself moves with the
     // finger (shrinking into the mini-player), local positions barely change.
     val coords = remember { arrayOfNulls<LayoutCoordinates>(1) }
     fun screen(local: Offset): Offset = coords[0]?.takeIf { it.isAttached }?.localToRoot(local) ?: local
-    return onGloballyPositioned { coords[0] = it }.pointerInput(key) {
+    return this.onGloballyPositioned { coords[0] = it }.pointerInput(key, pass) {
     awaitEachGesture {
-        val down = awaitFirstDown(requireUnconsumed = false)
+        val down = awaitFirstDown(requireUnconsumed = false, pass = pass)
         val start = down.position
         val startScreen = screen(down.position)
         val tracker = VelocityTracker().apply { addPosition(down.uptimeMillis, startScreen) }
@@ -52,7 +58,7 @@ internal fun Modifier.axisLockedDrag(
         var axis: DragAxis? = null
         var rejected = false
         while (true) {
-            val event = awaitPointerEvent()
+            val event = awaitPointerEvent(pass)
             val change = event.changes.firstOrNull { it.id == down.id }
             if (change == null) {
                 axis?.let(onCancel)
@@ -73,6 +79,7 @@ internal fun Modifier.axisLockedDrag(
             if (axis == null) {
                 if (abs(total.x) < slop && abs(total.y) < slop) { if (change.pressed) continue else break }
                 val candidate = if (abs(total.x) > abs(total.y)) DragAxis.HORIZONTAL else DragAxis.VERTICAL
+                if (leave(start, candidate)) break
                 if (!accept(start, candidate, total)) { rejected = true; change.consume(); if (change.pressed) continue else break }
                 axis = candidate
             }

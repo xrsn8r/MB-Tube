@@ -90,11 +90,12 @@ class PlaybackTest {
         assertTrue("It never stopped", state.playing)
         swipe(0.1f, 0.94f, 0.1f, 0.94f, 40); shot("back")
         fun way() = app.resources.configuration.orientation
-        repeat(5) {
+        // From the second on it starts on a button: coming back shows the controls.
+        repeat(4) {
             swipe(0.3f, 0.2f, 0.3f, 0.06f, 100); until("swipe ${it + 1} opens fullscreen", 6) { way() == Configuration.ORIENTATION_LANDSCAPE }; if (it == 0) shot("full")
             on.uiAutomation.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK); until("back to its page", 6) { way() == Configuration.ORIENTATION_PORTRAIT }; Thread.sleep(800)
         }
-        assertTrue("It never stopped", state.playing)
+        assertTrue("It never stopped", state.playing); assertTrue("No button was pressed", main { playing.position } > 8_000)
     }
 
     @Test fun carriesOnInTheBackground() {

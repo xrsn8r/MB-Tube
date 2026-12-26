@@ -148,6 +148,14 @@ internal fun PlayerHost(playing: Playing, prefs: Prefs, /** Space to keep under 
         }
         Box(
             Modifier.offset(x, y).size(w, h)
+                // Around the buttons, so a swipe can start on one of them.
+                .then(with(density) {
+                    when {
+                        motion.inPip || motion.isMini -> Modifier
+                        motion.full -> Modifier.fullscreenDrag(playing, motion, ui, s.aspect, next.isNotEmpty(), screenW.toPx(), screenH.toPx())
+                        else -> Modifier.watchDrag(playing, motion, ui, screenW.toPx(), baseH.toPx())
+                    }
+                })
                 .graphicsLayer {
                     // The small player being swiped away.
                     translationX = motion.dismissX.value; translationY = motion.dismissY.value
@@ -179,9 +187,9 @@ internal fun PlayerHost(playing: Playing, prefs: Prefs, /** Space to keep under 
             }
 
             if (!motion.inPip) when {
-                motion.full -> FullscreenGestures(activity, playing, motion, ui, s.aspect, next.isNotEmpty())
+                motion.full -> FullscreenGestures(activity, playing, ui, s.aspect)
                 motion.isMini -> MiniPlayerGestures(playing, motion, playing::close)
-                else -> WatchViewGestures(playing, motion, ui)
+                else -> WatchViewGestures(playing, ui)
             }
 
             if (m == 0f) {
