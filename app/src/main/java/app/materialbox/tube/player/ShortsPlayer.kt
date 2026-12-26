@@ -46,6 +46,9 @@ internal class ShortsPlayer(app: Context, http: OkHttpClient, private val scope:
         })
     }
 
+    /** For another connection. */
+    fun fit(size: Int) { player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().upTo(size.coerceAtMost(1080)).build() }
+
     internal companion object { /** The one on the screen, for tests. */ var open: ShortsPlayer? = null; private set }
 
     fun show(new: Item) {

@@ -65,7 +65,7 @@ internal fun DownloadList(all: List<Download>, got: Map<String, Long>, waiting: 
             Row(Modifier.fillMaxWidth().padding(start = Edge, end = 4.dp).clip(MaterialTheme.shapes.large).clickable { if (d.trouble == null) onVideo(d.item) else onMore(d) }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                 Box(Modifier.width(144.dp)) { Thumbnail(d.item, d.item.part(watched)) }
                 Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
-                    Text(d.item.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(d.item.name(), style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(d.status(got[d.id], waiting, d.id == first), style = MaterialTheme.typography.bodySmall, color = if (d.trouble != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
                     if (!d.done && d.trouble == null && d.id == first) d.part(got[d.id])?.let { p -> LinearWavyProgressIndicator({ p }, Modifier.fillMaxWidth()) }
                 }

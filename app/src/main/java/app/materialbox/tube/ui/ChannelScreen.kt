@@ -1,5 +1,9 @@
 package app.materialbox.tube.ui
 
+import app.materialbox.tube.data.NewVideos
+import androidx.compose.material.icons.rounded.NotificationsNone
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material3.OutlinedIconToggleButton
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
@@ -33,6 +37,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -171,7 +176,7 @@ class ChannelModel(private val app: AppContainer, private val channel: Channel) 
 
 /** What can be done on a channel's page. */
 internal class ChannelDo(
-    val onFollow: () -> Unit = {}, val onTab: (Int) -> Unit = {}, val onOrder: (String) -> Unit = {}, val onMore: () -> Unit = {}, val onAgain: () -> Unit = {}, val onAbout: () -> Unit = {}, val onSeek: (String?) -> Unit = {},
+    val onFollow: () -> Unit = {}, val onBell: () -> Unit = {}, val onTab: (Int) -> Unit = {}, val onOrder: (String) -> Unit = {}, val onMore: () -> Unit = {}, val onAgain: () -> Unit = {}, val onAbout: () -> Unit = {}, val onSeek: (String?) -> Unit = {},
     val open: Open = Open(), val onBack: () -> Unit = {},
 )
 
@@ -180,12 +185,14 @@ fun ChannelScreen(channel: Channel, onVideo: (Item) -> Unit, onChannel: (Channel
     val container = LocalAppContainer.current; val model = viewModel(key = channel.id) { ChannelModel(container, channel) }
     val s by model.state.collectAsStateWithLifecycle(); val following by container.subscriptions.all.collectAsStateWithLifecycle(); val watched by container.prefs.watched.collectAsStateWithLifecycle()
     val whole = channel.copy(id = s.id ?: channel.id, title = s.profile?.title ?: channel.title, image = s.profile?.image ?: channel.image)
-    ChannelPage(whole, s, following.any { it.id == whole.id }, watched, ChannelDo({ container.subscriptions.toggle(whole) }, model::tab, model::order, model::more, model::again, model::about, model::seek, Open(onVideo, onChannel, onList), onBack))
+    val choices by container.prefs.choices.collectAsStateWithLifecycle(); val bells by container.bells.state.collectAsStateWithLifecycle()
+    val rings = NewVideos.rings(choices.notify, bells, whole.id); val notifying = rememberNotifying()
+    ChannelPage(whole, s, following.any { it.id == whole.id }, watched, ChannelDo({ container.subscriptions.toggle(whole) }, { notifying { container.newVideos.ring(whole.id, !rings) } }, model::tab, model::order, model::more, model::again, model::about, model::seek, Open(onVideo, onChannel, onList), onBack), rings)
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
 @Composable
-internal fun ChannelPage(channel: Channel, s: ChannelState, following: Boolean, watched: Map<String, Prefs.Place>, on: ChannelDo) {
+internal fun ChannelPage(channel: Channel, s: ChannelState, following: Boolean, watched: Map<String, Prefs.Place>, on: ChannelDo, /** New videos are told about. */ rings: Boolean = false) {
     val list = rememberLazyListState(); var reading by rememberSaveable { mutableStateOf(false) }
     // Once its name and tabs have scrolled away, they stay at the top.
     val past by remember { derivedStateOf { list.firstVisibleItemIndex >= 1 } }
@@ -205,7 +212,7 @@ internal fun ChannelPage(channel: Channel, s: ChannelState, following: Boolean, 
         if (s.sought == null) WhenNearEnd(list, t.page.items.size + t.page.shelves.size, on.onMore)
         LazyColumn(Modifier.fillMaxSize(), if (s.sought != null) rememberLazyListState().also { WhenNearEnd(it, t.page.items.size, on.onMore) } else list, contentPadding = if (s.sought != null) pagePadding(top) else pagePadding(room[0]), verticalArrangement = Arrangement.spacedBy(20.dp)) {
             if (s.sought == null) {
-                item("who") { Who(channel, s.profile, following, on.onFollow) { reading = true; on.onAbout() } }
+                item("who") { Who(channel, s.profile, following, on.onFollow, rings, on.onBell) { reading = true; on.onAbout() } }
                 if (tabs.size > 1) item("tabs") { Picks(tabs.map { it.title }, s.tab, on.onTab) }
                 if (t.page.orders.size > 1) item("orders") { Orders(t.page.orders, on.onOrder) }
             }
@@ -223,7 +230,7 @@ internal fun ChannelPage(channel: Channel, s: ChannelState, following: Boolean, 
 
 /** The banner, the picture and who it is. */
 @Composable
-private fun Who(channel: Channel, p: Profile?, following: Boolean, onFollow: () -> Unit, onAbout: () -> Unit) = Column(Modifier.fillMaxWidth().padding(horizontal = Edge), Arrangement.spacedBy(16.dp)) {
+private fun Who(channel: Channel, p: Profile?, following: Boolean, onFollow: () -> Unit, rings: Boolean, onBell: () -> Unit, onAbout: () -> Unit) = Column(Modifier.fillMaxWidth().padding(horizontal = Edge), Arrangement.spacedBy(16.dp)) {
     if (p?.banner != null) AsyncImage(p.banner, null, Modifier.fillMaxWidth().aspectRatio(6.2f).clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.surfaceContainerHigh), contentScale = ContentScale.Crop)
     Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
         Face(channel.title, channel.image, 80.dp)
@@ -241,11 +248,14 @@ private fun Who(channel: Channel, p: Profile?, following: Boolean, onFollow: () 
         if (words != null) Row { Text(words.trim(), Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(" more", style = MaterialTheme.typography.labelLarge) }
         if (p.link != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Rounded.Link, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary); Text(p.link, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis) }
     }
-    if (channel.known) Follow(following, onFollow)
+    if (channel.known) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Follow(following, Modifier.weight(1f), onFollow)
+        if (following) OutlinedIconToggleButton(rings, { onBell() }, Modifier.size(48.dp), colors = IconButtonDefaults.outlinedIconToggleButtonColors(checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer, checkedContentColor = MaterialTheme.colorScheme.onSecondaryContainer)) { Icon(if (rings) Icons.Rounded.NotificationsActive else Icons.Rounded.NotificationsNone, if (rings) "Stop telling me about new videos" else "Tell me about new videos") }
+    }
 }
 
 @Composable
-private fun Follow(following: Boolean, onClick: () -> Unit) = if (following) OutlinedButton(onClick, Modifier.fillMaxWidth().height(48.dp)) { Text("Subscribed") } else Button(onClick, Modifier.fillMaxWidth().height(48.dp)) { Text("Subscribe") }
+private fun Follow(following: Boolean, modifier: Modifier, onClick: () -> Unit) = if (following) OutlinedButton(onClick, modifier.height(48.dp)) { Text("Subscribed") } else Button(onClick, modifier.height(48.dp)) { Text("Subscribe") }
 
 @Composable
 private fun Seek(text: String, name: String, onSeek: (String?) -> Unit) {

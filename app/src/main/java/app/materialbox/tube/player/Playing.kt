@@ -2,6 +2,9 @@
 
 package app.materialbox.tube.player
 
+import app.materialbox.tube.data.short
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.Flow
 import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.common.MimeTypes
@@ -69,6 +72,7 @@ data class PlayState(
     val speed: Float = 1f, val trouble: String? = null,
     val segments: List<Segment> = emptyList(), /** The marked part that's playing and can be skipped. */ val segment: Segment? = null,
     val offer: Offer = Offer(), /** The size picked for this video. */ val size: Int? = null,
+    /** About how many dislikes it has, shortened. */ val dislikes: String? = null,
     val next: Item? = null, /** Seconds until [next] starts. */ val countdown: Int? = null,
 ) {
     val live get() = video?.live ?: item?.live ?: false
@@ -119,6 +123,12 @@ class Playing(private val app: Context, private val youtube: YouTube, http: OkHt
     var listening = false; private set
     fun listen() { listening = true; play() }
     fun watch() { listening = false }
+
+    /** The largest picture for the connection there is, and a sign for when that may have changed. */
+    internal var largest: () -> Int = { prefs.choices.value.quality }; internal var resized: Flow<*> = emptyFlow<Unit>()
+    private var fitting: Job? = null
+    private fun fit() { _player.value?.run { val new = trackSelectionParameters.buildUpon().upTo(largest()).build(); if (new != trackSelectionParameters) trackSelectionParameters = new } }
+    internal var dislikes: suspend (String) -> Long? = { null }
 
     private val history = ArrayDeque<Item>()
     private var opening: Job? = null; private var loading: Job? = null; private var ticking: Job? = null; private var counting: Job? = null
@@ -197,6 +207,7 @@ class Playing(private val app: Context, private val youtube: YouTube, http: OkHt
         keepOpen(); prepare(); load(from)
         opening = scope.launch {
             launch { attempt { youtube.about(id) }.onSuccess { a -> _state.update { it.copy(item = it.item?.named(a), about = a, next = _queue.value.firstOrNull() ?: nextOf(a)) }; if (item.title.isEmpty()) keepOpen(); if (_state.value.ended) ended() } }
+            launch { attempt { dislikes(id) }.getOrNull()?.let { n -> _state.update { it.copy(dislikes = short(n)) } } }
             launch { if (prefs.choices.value.skipping != Skipping.OFF) attempt { youtube.segments(id) }.onSuccess { s -> _state.update { it.copy(segments = s) } } }
         }
     }
@@ -218,7 +229,7 @@ class Playing(private val app: Context, private val youtube: YouTube, http: OkHt
                 val player = _player.value ?: return@fold
                 asking = false
                 _state.update { it.copy(video = video) }
-                player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().clearOverrides().upTo(prefs.choices.value.quality).setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
+                player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().clearOverrides().upTo(largest()).setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
                 if (video.live) player.setMediaSource(source) else player.setMediaSource(source, at)
                 player.prepare(); if (_state.value.playing) player.play()
             }, { e -> asking = false; _state.update { it.copy(loading = false, playing = false, trouble = trouble(e)) } })
@@ -289,7 +300,7 @@ class Playing(private val app: Context, private val youtube: YouTube, http: OkHt
 
     fun close() {
         save(); awake(); waiting = false; _queue.value = emptyList(); kept?.change { emptyList() }
-        listOf(opening, loading, ticking, counting).forEach { it?.cancel() }; ticking = null; asking = false; hurried = false; history.clear()
+        listOf(opening, loading, ticking, counting, fitting).forEach { it?.cancel() }; ticking = null; asking = false; hurried = false; history.clear()
         session?.let { PlaybackService.withdraw(app, it) }; session = null
         _player.value.let { p -> _player.value = null; p?.release() }
         _state.value = PlayState(speed = _state.value.speed); _at.value = 0
@@ -303,7 +314,7 @@ class Playing(private val app: Context, private val youtube: YouTube, http: OkHt
         val player = ExoPlayer.Builder(app).setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
             .setHandleAudioBecomingNoisy(true).setWakeMode(C.WAKE_MODE_NETWORK).setSeekBackIncrementMs(10_000).setSeekForwardIncrementMs(10_000).build()
         player.addListener(Listening(player)); player.setPlaybackSpeed(_state.value.speed)
-        _player.value = player; showPicture(seen)
+        _player.value = player; showPicture(seen); fitting = scope.launch { resized.collect { fit() } }
         session = MediaSession.Builder(app, Outside(player)).setSessionActivity(PendingIntent.getActivity(app, 0, Intent(app, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)).build().also { PlaybackService.publish(app, it) }
     }
 

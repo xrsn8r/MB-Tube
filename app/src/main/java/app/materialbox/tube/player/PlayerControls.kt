@@ -1,5 +1,6 @@
 package app.materialbox.tube.player
 
+import app.materialbox.tube.ui.name
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
@@ -127,7 +128,7 @@ internal fun Controls(s: PlayState, at: Long, haze: HazeState, /** The smaller p
             GlassButton(haze, if (compact) Icons.Rounded.ExpandMore else Icons.AutoMirrored.Rounded.ArrowBack, if (compact) "Minimise" else "Leave fullscreen", on.back, if (compact) 40.dp else 48.dp)
             // Above the page the title is right below.
             if (compact) Spacer(Modifier.weight(1f)) else Column(Modifier.weight(1f)) {
-                Text(s.about?.title ?: s.item?.title.orEmpty(), color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(s.name(), color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 (s.about?.author ?: s.video?.author)?.let { Text(it, color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.bodySmall, maxLines = 1) }
             }
             Row(Modifier.height(if (compact) 40.dp else 48.dp).glass(haze, CircleShape).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -227,7 +228,7 @@ internal fun NextCard(next: Item, countdown: Int, onPlay: () -> Unit, onStay: ()
                 AsyncImage(next.image, null, Modifier.width(112.dp).aspectRatio(16f / 9).clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.surfaceContainerHighest), contentScale = ContentScale.Crop)
                 Column(Modifier.weight(1f)) {
                     Text("Up next", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                    Text(next.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(next.name(), style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Button(onPlay, Modifier.weight(1f)) { Text("Play in $countdown") }; TextButton(onStay) { Text("Cancel") } }
@@ -239,7 +240,7 @@ internal fun NextCard(next: Item, countdown: Int, onPlay: () -> Unit, onStay: ()
 internal fun BoxScope.MiniBar(s: PlayState, at: Long, /** 0 above the page, 1 when small. */ progress: Float, videoWidth: Dp, onToggle: () -> Unit, /** Null when there is no room for the button; a swipe closes it too. */ onClose: (() -> Unit)?) = CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
     Row(Modifier.fillMaxSize().padding(start = videoWidth + 12.dp, end = 4.dp).graphicsLayer { alpha = ((progress - 0.5f) * 2f).coerceIn(0f, 1f) }, verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(s.about?.title ?: s.item?.title.orEmpty(), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(s.name(), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             (s.about?.author ?: s.video?.author)?.let { Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
         IconButton(onToggle) { Icon(if (s.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (s.playing) "Pause" else "Play") }

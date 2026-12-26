@@ -8,6 +8,9 @@ import kotlinx.coroutines.flow.StateFlow
 /** Light or dark. */
 enum class Look(val label: String) { SYSTEM("System"), LIGHT("Light"), DARK("Dark") }
 
+/** Whose new videos make a notification. */
+enum class Notify(val label: String) { OFF("Off"), PICKED("Channels I pick"), ALL("All channels") }
+
 /** What a playing video does when you leave the app. */
 enum class Leaving(val label: String) { PICTURE("Small window"), SOUND("Sound only"), PAUSE("Pause") }
 
@@ -28,7 +31,7 @@ enum class Part(val id: String, val label: String, val skipped: String) {
 }
 
 data class Choices(
-    val autoplay: Boolean = true, val leaving: Leaving = Leaving.PICTURE, val quality: Int = 1080, val glow: Boolean = true,
+    val autoplay: Boolean = true, val leaving: Leaving = Leaving.PICTURE, /** The largest picture on Wi-Fi. */ val quality: Int = 1080, val glow: Boolean = true,
     val skipping: Skipping = Skipping.AUTO, val parts: Set<Part> = setOf(Part.SPONSOR, Part.SELF, Part.REMINDER),
     /** The subtitles picked last, by the name YouTube gives them; null is off. */
     val subtitles: String? = null,
@@ -36,6 +39,9 @@ data class Choices(
     val history: Boolean = true,
     val look: Look = Look.SYSTEM, /** Real black when it's dark. */ val black: Boolean = false,
     /** Downloads wait for a connection that isn't counted. */ val wifiOnly: Boolean = true,
+    /** The largest picture on mobile data. */ val mobile: Int = 720,
+    /** Whose new videos are told about. */ val notify: Notify = Notify.OFF,
+    /** Titles and pictures from DeArrow, and counts from Return YouTube Dislike. */ val titles: Boolean = true, val pictures: Boolean = true, val dislikes: Boolean = true,
 )
 
 /** How the player behaves, and how far each video was watched. */
@@ -52,6 +58,7 @@ class Prefs(context: Context) {
             putBoolean("autoplay", c.autoplay); putString("leaving", c.leaving.name); putInt("quality", c.quality); putBoolean("glow", c.glow)
             putString("skipping", c.skipping.name); putStringSet("parts", c.parts.map { it.id }.toSet()); putString("subtitles", c.subtitles); putBoolean("history", c.history)
             putString("look", c.look.name); putBoolean("black", c.black); putBoolean("wifiOnly", c.wifiOnly)
+            putInt("mobile", c.mobile); putString("notify", c.notify.name); putBoolean("titles", c.titles); putBoolean("pictures", c.pictures); putBoolean("dislikes", c.dislikes)
         }
     }
 
@@ -60,6 +67,7 @@ class Prefs(context: Context) {
             kept.getBoolean("autoplay", d.autoplay), Leaving.entries.firstOrNull { it.name == kept.getString("leaving", null) } ?: d.leaving, kept.getInt("quality", d.quality), kept.getBoolean("glow", d.glow),
             Skipping.entries.firstOrNull { it.name == kept.getString("skipping", null) } ?: d.skipping, kept.getStringSet("parts", null)?.mapNotNull(Part::of)?.toSet() ?: d.parts, kept.getString("subtitles", null),
             kept.getBoolean("history", d.history), Look.entries.firstOrNull { it.name == kept.getString("look", null) } ?: d.look, kept.getBoolean("black", d.black), kept.getBoolean("wifiOnly", d.wifiOnly),
+            kept.getInt("mobile", d.mobile), Notify.entries.firstOrNull { it.name == kept.getString("notify", null) } ?: d.notify, kept.getBoolean("titles", d.titles), kept.getBoolean("pictures", d.pictures), kept.getBoolean("dislikes", d.dislikes),
         )
     }
 

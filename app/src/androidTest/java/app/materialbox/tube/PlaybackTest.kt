@@ -70,7 +70,7 @@ class PlaybackTest {
                 else -> """{"ok":[]}"""
             }
         }
-        main { app.container.prefs.change { Choices() } }
+        main { app.container.prefs.change { Choices(titles = false, pictures = false, dislikes = false) } }
         app.container.core = { Core(CoreInfo(1, 1, "", "", ""), answers) }
         scenario = ActivityScenario.launch(MainActivity::class.java)
     }

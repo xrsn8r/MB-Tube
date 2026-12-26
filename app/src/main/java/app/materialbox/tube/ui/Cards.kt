@@ -60,7 +60,7 @@ internal fun LazyListScope.videoCards(videos: List<Item>, watched: Map<String, P
     Column(Modifier.fillMaxWidth().padding(horizontal = Edge).clip(MaterialTheme.shapes.large).combinedClickable(onLongClickLabel = "More", onLongClick = { menu(v) }) { onVideo(v) }) {
         Thumbnail(v, v.part(watched))
         Row { Column(Modifier.weight(1f).padding(start = 4.dp, top = 10.dp, bottom = 10.dp), Arrangement.spacedBy(2.dp)) {
-            Text(v.title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(v.name(), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
             v.line()?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }; IconButton({ menu(v) }) { Icon(Icons.Rounded.MoreVert, "More for ${v.title}", tint = MaterialTheme.colorScheme.onSurfaceVariant) } }
     }
@@ -72,6 +72,8 @@ internal fun Item.part(here: Map<String, Prefs.Place>): Float? = here[video]?.pa
 @Composable
 internal fun Thumbnail(v: Item, watched: Float?) = Box(Modifier.fillMaxWidth().aspectRatio(16f / 9).clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
     AsyncImage(v.image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+    // Over YouTube's own, which stays when DeArrow has none ready.
+    v.betterImage()?.let { AsyncImage(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
     if (!v.badge.isNullOrBlank()) Text(v.badge, Modifier.align(Alignment.BottomEnd).padding(8.dp).background(Color.Black.copy(alpha = 0.7f), CircleShape).padding(horizontal = 10.dp, vertical = 4.dp), Color.White, style = MaterialTheme.typography.labelMedium)
     if (watched != null) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp).background(Color.Black.copy(alpha = 0.5f))) { Box(Modifier.fillMaxWidth(watched).fillMaxHeight().background(MaterialTheme.colorScheme.primary)) }
 }

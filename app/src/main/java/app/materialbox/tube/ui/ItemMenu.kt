@@ -39,7 +39,7 @@ internal fun ItemMenu(v: Item, onChannel: (Channel) -> Unit, onDone: () -> Unit)
     val playing = app.playing.state.collectAsStateWithLifecycle().value.item != null
     GlassSheet(onDone) {
         Column(Modifier.padding(bottom = 16.dp)) {
-            Text(v.title, Modifier.padding(horizontal = 28.dp).padding(top = 8.dp, bottom = 12.dp), style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(v.name(), Modifier.padding(horizontal = 28.dp).padding(top = 8.dp, bottom = 12.dp), style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (playing) MenuRow(Icons.AutoMirrored.Rounded.PlaylistPlay, "Play next") { app.playing.playNext(v); context.say("Plays next"); onDone() }
             MenuRow(Icons.AutoMirrored.Rounded.QueueMusic, if (playing) "Add to queue" else "Play") { app.playing.addToQueue(v); if (playing) context.say("Added to the queue"); onDone() }
             if (me != null) MenuRow(Icons.AutoMirrored.Rounded.PlaylistAdd, "Save to playlist") { saving = true }

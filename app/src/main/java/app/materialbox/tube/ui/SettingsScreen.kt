@@ -1,5 +1,6 @@
 package app.materialbox.tube.ui
 
+import app.materialbox.tube.data.Notify
 import androidx.core.net.toUri
 import android.content.Intent
 import android.text.format.DateUtils
@@ -71,10 +72,16 @@ internal fun Settings(choices: Choices, onChange: (Choices.() -> Choices) -> Uni
             Switched("Pure black", if (choices.look == Look.LIGHT) "Used with the dark theme" else "A real black background whenever it's dark. Saves battery on OLED screens.", choices.black) { onChange { copy(black = it) } }
         }
         Card("Player") {
-            Ask("Largest picture") { listOf(480, 720, 1080, 1440, 2160).forEach { Chip(sizeName(it), choices.quality == it) { onChange { copy(quality = it) } } } }
+            Ask("Largest picture on Wi-Fi") { listOf(480, 720, 1080, 1440, 2160).forEach { Chip(sizeName(it), choices.quality == it) { onChange { copy(quality = it) } } } }
+            Ask("Largest picture on mobile data") { listOf(240, 360, 480, 720, 1080, 1440, 2160).forEach { Chip(sizeName(it), choices.mobile == it) { onChange { copy(mobile = it) } } } }
             Ask("When you leave the app") { Leaving.entries.forEach { Chip(it.label, choices.leaving == it) { onChange { copy(leaving = it) } } } }
             Switched("Play the next video", "Starts what's up next when a video ends", choices.autoplay) { onChange { copy(autoplay = it) } }
             Switched("Glow", "The picture's colours spread around it. Off in Battery Saver.", choices.glow) { onChange { copy(glow = it) } }
+        }
+        Card("Notifications") {
+            val notifying = rememberNotifying()
+            Ask("New videos from") { Notify.entries.forEach { Chip(it.label, choices.notify == it) { if (it == Notify.OFF) onChange { copy(notify = it) } else notifying { onChange { copy(notify = it) } } } } }
+            Quiet(when (choices.notify) { Notify.ALL -> "Turn a channel off with the bell on its page."; else -> "Pick a channel with the bell on its page." } + " MB Tube looks about once an hour, and waits while the battery is low.")
         }
         Card("Downloads") { Switched("Only on Wi-Fi", "Downloads wait while you're on mobile data", choices.wifiOnly) { onChange { copy(wifiOnly = it) } } }
         Card("YouTube links") {
@@ -82,6 +89,12 @@ internal fun Settings(choices: Choices, onChange: (Choices.() -> Choices) -> Uni
             Quiet("Links from other apps can open here. Android asks you to allow that yourself: turn on \"Open supported links\" and add the addresses. If the YouTube app is installed, turn it off there first. Sharing a link to MB Tube always works.")
             FilledTonalButton({ runCatching { context.startActivity(Intent(android.provider.Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS, "package:${context.packageName}".toUri())) } }) { Text("Open Android's settings") }
         }
+        Card("DeArrow") {
+            Quiet("Clearer titles and pictures that viewers made for videos with clickbait.")
+            Switched("Titles", "YouTube's own title stays in the video's details", choices.titles) { onChange { copy(titles = it) } }
+            Switched("Pictures", "A moment of the video instead of its thumbnail", choices.pictures) { onChange { copy(pictures = it) } }
+        }
+        Card("Dislikes") { Switched("Show how many", "An estimate from Return YouTube Dislike, which is told which video you open", choices.dislikes) { onChange { copy(dislikes = it) } } }
         Card("SponsorBlock") {
             Quiet("Parts of videos that viewers have marked, such as sponsors.")
             Ask("At a marked part") { Skipping.entries.forEach { Chip(it.label, choices.skipping == it) { onChange { copy(skipping = it) } } } }
@@ -112,7 +125,7 @@ internal fun Settings(choices: Choices, onChange: (Choices.() -> Choices) -> Uni
                 else -> { FilledTonalButton(onCheckApp, enabled = update !is UpdateState.Checking) { Text("Check for updates") }; if (update is UpdateState.UpToDate) Quiet("You have the newest version") else if (update is UpdateState.Failed) Quiet(update.message) }
             }
         }
-        Card("Thanks to") { Quiet("SmartTube by yuliskov, whose core this app runs on, and NewTube by aleixrodriala, which it's based on. Both are free and open source under the MIT licence.") }
+        Card("Thanks to") { Quiet("SmartTube by yuliskov, whose core this app runs on, and NewTube by aleixrodriala, which it's based on. Both are free and open source under the MIT licence. Marked parts, titles and pictures come from SponsorBlock and DeArrow by Ajay Ramachandran, and dislikes from returnyoutubedislike.com.") }
     } }
 
 @Composable

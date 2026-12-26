@@ -42,5 +42,6 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); take(intent) }
     private fun take(intent: Intent) { (if (intent.action == Intent.ACTION_SEND) intent.getStringExtra(Intent.EXTRA_TEXT) else if (intent.action == Intent.ACTION_VIEW) intent.dataString else null)?.let { container.link.value = it } }
 
-    override fun onStart() { super.onStart(); container.updates.appOpened(); container.cores.appOpened(); container.accounts.check(); container.downloads.start() }
+    override fun onStop() { super.onStop(); container.front = false }
+    override fun onStart() { super.onStart(); container.front = true; container.updates.appOpened(); container.cores.appOpened(); container.accounts.check(); container.downloads.start() }
 }

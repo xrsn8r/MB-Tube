@@ -81,7 +81,7 @@ android {
     sourceSets["main"].jniLibs.directories.add("../smarttube/SharedModules/j2v8/src/main/jniLibs")
     // The stand-in for YouTube's streaming, for the tests here and on a phone.
     for (tests in listOf("test", "androidTest")) sourceSets[tests].run { kotlin.directories.add("src/sharedTest/java"); resources.directories.add("src/sharedTest/resources") }
-    testOptions { unitTests.isIncludeAndroidResources = true }
+    testOptions { unitTests.isIncludeAndroidResources = true; unitTests.all { it.maxParallelForks = 2 } }
 
     packaging {
         // Unpacked when installed: cores load the engine from a folder.

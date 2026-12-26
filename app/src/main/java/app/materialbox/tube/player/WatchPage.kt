@@ -1,5 +1,8 @@
 package app.materialbox.tube.player
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import app.materialbox.tube.ui.name
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import app.materialbox.tube.ui.number
 import app.materialbox.tube.data.age
@@ -104,18 +107,23 @@ internal fun WatchPage(
     }
 }
 
-/** The title, and in one line who made it and how it's doing. All of it opens the details. */
+/** The title, who made it and how it's doing. All of it opens the details. */
 @Composable
 private fun Heading(s: PlayState, onMore: () -> Unit) = Column(Modifier.fillMaxWidth().clickable(enabled = s.about != null, onClickLabel = "Show details", onClick = onMore).padding(horizontal = Edge).padding(top = 12.dp, bottom = 8.dp), Arrangement.spacedBy(4.dp)) {
     val a = s.about; val soft = MaterialTheme.colorScheme.onSurfaceVariant
-    Text(a?.title ?: s.item?.title.orEmpty(), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-    if (a == null) Text(s.item?.line().orEmpty(), style = MaterialTheme.typography.bodyMedium, color = soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    else Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(a.author.orEmpty(), Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        for (t in listOfNotNull(a.likes.number()?.let { "$it likes" }, a.views.number(), a.age())) Text(t, style = MaterialTheme.typography.bodyMedium, color = soft, maxLines = 1)
+    Text(s.name(), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    if (a == null) return@Column Text(s.item?.line().orEmpty(), style = MaterialTheme.typography.bodyMedium, color = soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    a.author?.let { Text(it, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        a.likes.number()?.let { Votes(Icons.Outlined.ThumbUp, "likes", it, soft) }
+        s.dislikes?.let { Votes(Icons.Outlined.ThumbDown, "dislikes", it, soft) }
+        for (t in listOfNotNull(a.views.number(), a.age())) Text(t, style = MaterialTheme.typography.bodyMedium, color = soft, maxLines = 1)
         Text("more", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
+
+@Composable
+private fun Votes(icon: ImageVector, what: String, n: String, ink: Color) = Row(Modifier.clearAndSetSemantics { contentDescription = "$n $what" }, Arrangement.spacedBy(4.dp), Alignment.CenterVertically) { Icon(icon, null, Modifier.size(14.dp), ink); Text(n, color = ink, style = MaterialTheme.typography.bodyMedium, maxLines = 1) }
 
 @Composable
 private fun Actions(s: PlayState, following: Boolean?, onFollow: () -> Unit, onChannel: () -> Unit, onLike: ((Int) -> Unit)?, onShare: () -> Unit, onMore: () -> Unit) = Row(Modifier.fillMaxWidth().padding(start = Edge, end = 4.dp, bottom = Gap).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -140,7 +148,7 @@ private fun QueueRow(queue: List<Item>, onClick: () -> Unit) = Row(
     Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
 ) {
     Icon(Icons.AutoMirrored.Rounded.PlaylistPlay, null)
-    Column(Modifier.weight(1f)) { Text("Queue \u00b7 ${queue.size}", style = MaterialTheme.typography.titleSmall); Text(queue.first().title, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+    Column(Modifier.weight(1f)) { Text("Queue \u00b7 ${queue.size}", style = MaterialTheme.typography.titleSmall); Text(queue.first().name(), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) }
 }
 
 /** Between what stays put and what scrolls away under it. */
@@ -157,7 +165,7 @@ internal fun NextOverlay(motion: PlayerMotion, haze: HazeState, next: List<Item>
                 items(next, { it.video!! }) { v ->
                     Column(Modifier.width(220.dp).clip(MaterialTheme.shapes.large).clickable { onVideo(v) }, Arrangement.spacedBy(6.dp)) {
                         Thumbnail(v, v.part(watched))
-                        Text(v.title, Modifier.padding(horizontal = 4.dp).padding(bottom = 4.dp), Color.White, style = MaterialTheme.typography.titleSmall, maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(v.name(), Modifier.padding(horizontal = 4.dp).padding(bottom = 4.dp), Color.White, style = MaterialTheme.typography.titleSmall, maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }

@@ -12,6 +12,8 @@
     <!-- Saving videos goes on in the background, with a notification. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- The check for new videos goes on after a restart. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <!-- The in-app updater installs signed releases from GitHub through Android's own installer. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
@@ -68,6 +70,8 @@
         </service>
 
         <service android:name=".player.DownloadsService" android:exported="false" android:foregroundServiceType="dataSync" />
+
+        <service android:name=".data.NewVideosJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
 
         <receiver android:name=".update.InstallResult" android:exported="false" />
     </application>

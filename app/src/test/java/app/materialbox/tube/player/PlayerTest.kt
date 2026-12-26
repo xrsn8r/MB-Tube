@@ -125,6 +125,14 @@ class PlayerTest {
         assertEquals(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, rule.activity.requestedOrientation)
     }
 
+    /** Leaving Wi-Fi in the middle of a video makes the picture smaller, and coming back undoes it. */
+    @Test fun followsTheConnection() {
+        val free = kotlinx.coroutines.flow.MutableStateFlow(true); playing.largest = { if (free.value) 1080 else 360 }; playing.resized = free
+        fun widest() = playing.player.value!!.trackSelectionParameters.maxVideoWidth
+        show(); val large = widest(); rule.runOnUiThread { free.value = false }; settle(); assertTrue("$large ${widest()}", widest() in 640 until 854 && large >= 1920)
+        rule.runOnUiThread { free.value = true }; settle(); assertEquals(large, widest())
+    }
+
     /** The app was closed with a video open: it waits in the small player until it's wanted. */
     @Test fun waitsWhereItWasLeft() {
         val file = java.io.File(context.filesDir, "open.json"); val list = kotlinx.serialization.builtins.ListSerializer(Item.serializer())

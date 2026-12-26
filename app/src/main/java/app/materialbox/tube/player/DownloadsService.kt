@@ -7,20 +7,16 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
-import android.net.ConnectivityManager
-import android.net.Network
-import android.net.NetworkCapabilities
 import androidx.core.app.NotificationCompat
 import app.materialbox.tube.MainActivity
 import app.materialbox.tube.R
 import app.materialbox.tube.TubeApp
+import app.materialbox.tube.data.Connection
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.first
@@ -67,17 +63,6 @@ class DownloadsService : Service() {
         fun start(context: Context) { runCatching { context.startForegroundService(Intent(context, DownloadsService::class.java)) } }
 
         /** Whether there's a connection to download with, by the choice in Settings. */
-        fun usable(context: Context, wifiOnly: Flow<Boolean>): Flow<Boolean> = combine(connection(context), wifiOnly) { c, wifi -> c != null && (!wifi || c) }
-
-        /** Null without a connection, true when it isn't counted. */
-        private fun connection(context: Context): Flow<Boolean?> = callbackFlow {
-            val m = context.getSystemService(ConnectivityManager::class.java)
-            val told = object : ConnectivityManager.NetworkCallback() {
-                override fun onCapabilitiesChanged(n: Network, c: NetworkCapabilities) { trySend(c.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)) }
-                override fun onLost(n: Network) { trySend(null) }
-            }
-            if (m.activeNetwork == null) trySend(null)
-            m.registerDefaultNetworkCallback(told); awaitClose { m.unregisterNetworkCallback(told) }
-        }
+        fun usable(context: Context, wifiOnly: Flow<Boolean>): Flow<Boolean> = combine(Connection.free(context), wifiOnly) { c, wifi -> c != null && (!wifi || c) }
     }
 }

@@ -252,7 +252,7 @@ internal fun PlayerHost(playing: Playing, prefs: Prefs, subscriptions: Subscript
         Sheet.DOWNLOAD -> DownloadSheet(s, playing.downloads, close)
         Sheet.SAVE -> s.item?.video?.let { SaveSheet(it, close) }
         Sheet.MORE -> { val label = downloadLabel(playing.downloads, s.item?.video); val sleep by playing.sleep.collectAsStateWithLifecycle(); GlassSheet(close) { MoreMenu(s, signedIn, label, queue.size, sleep) { ui.sheet = it } } }
-        Sheet.ABOUT -> s.about?.let { a -> GlassSheet(close) { Details(a, s.item?.title.orEmpty()) } }
+        Sheet.ABOUT -> s.about?.let { a -> GlassSheet(close) { Details(a, s.item?.title.orEmpty(), s.dislikes) } }
         Sheet.QUEUE -> GlassSheet(close) { QueueList(queue, { close(); playing.jumpTo(it) }, playing::moveInQueue, playing::removeFromQueue, playing::clearQueue) }
         else -> PlayerSheet(sheet, s, at, playing, close)
     }

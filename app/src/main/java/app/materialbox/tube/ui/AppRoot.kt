@@ -109,7 +109,9 @@ private fun BoxScope.Pages() {
         }
         container.link.value = null
     }
-    CompositionLocalProvider(LocalItemMenu provides { menu = it }) {
+    val choices by container.prefs.choices.collectAsStateWithLifecycle()
+    val arrow = remember(choices.titles, choices.pictures) { if (choices.titles || choices.pictures) Arrow(container.community, choices.titles, choices.pictures) else null }
+    CompositionLocalProvider(LocalItemMenu provides { menu = it }, LocalArrow provides arrow) {
     CompositionLocalProvider(LocalBottomSpace provides if (open) MiniHeight + 12.dp else 0.dp) {
         Box(Modifier.fillMaxSize().nestedScroll(shrink).hazeSource(haze).background(MaterialTheme.colorScheme.background)) {
             NavHost(

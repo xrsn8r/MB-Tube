@@ -33,3 +33,9 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ## SponsorBlock
 Marked parts of videos come from [SponsorBlock](https://sponsor.ajay.app/), used under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/).
+
+## DeArrow
+Titles and pictures that viewers made come from [DeArrow](https://dearrow.ajay.app/), used under the same licence as SponsorBlock.
+
+## Return YouTube Dislike
+Dislike counts come from [returnyoutubedislike.com](https://returnyoutubedislike.com/).

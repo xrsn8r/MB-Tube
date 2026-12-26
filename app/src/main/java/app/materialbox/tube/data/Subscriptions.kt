@@ -127,6 +127,26 @@ class Subscriptions(folder: File, private val youtube: YouTube, private val scop
         } }
     }
 
+    /**
+     * For the check in the background: the newest videos of [wanted] that weren't here before. Without an account only those
+     * channels are asked for. A channel that had no videos here yet only gets a start.
+     */
+    suspend fun look(wanted: kotlin.collections.Set<String>, now: Long = System.currentTimeMillis()): List<Item> {
+        if (wanted.isEmpty() || _state.value.loading || job?.isActive == true) return emptyList()
+        val old = kept.state.value.videos
+        if (me.value != null) {
+            ask()
+            // Some only say the channel's name.
+            val byName = channels.state.value.filter { it.id in wanted }.associate { it.title to it.id }
+            return newer(old, theirs.news.state.value.videos).mapNotNull { v -> (v.channel?.takeIf(ID::matches) ?: byName[v.about?.substringBefore(" \u2022")?.trim()])?.takeIf { it in wanted }?.let { v.copy(channel = it) } }
+        }
+        return wanted.chunked(GROUP).flatMap { some ->
+            val new = attempt { youtube.feed(some) }.getOrNull()?.items.orEmpty().filter { it.video != null }
+            here.news.change { n -> n.copy(videos = merge(n.videos, new)) }
+            newer(old, new, now)
+        }
+    }
+
     fun more() {
         val list = further ?: return
         if (_state.value.loading || job?.isActive == true) return
@@ -157,6 +177,19 @@ class Subscriptions(folder: File, private val youtube: YouTube, private val scop
             return channels.filter { c -> c.fresh ?: ((newest[c.id]?.published ?: 0) > now - 3 * 86_400_000L) }.mapTo(HashSet()) { it.id }
         }
         fun unseen(fresh: kotlin.collections.Set<String>, videos: List<Item>, seen: Map<String, String>): kotlin.collections.Set<String> = fresh.filterTo(HashSet()) { id -> seen[id].let { it == null || it != newest(id, videos)?.video.orEmpty() } }
+
+        /** From an account's list, which has the newest ones first. Anything after those that were here is older. */
+        fun newer(old: List<Item>, new: List<Item>): List<Item> {
+            val ids = old.mapTo(HashSet()) { it.video }; if (ids.isEmpty()) return emptyList()
+            val end = new.indexOfLast { it.video in ids }.let { if (it < 0) new.size else it }
+            return new.take(end).filter { it.video !in ids && !it.short }
+        }
+
+        /** From feeds, which tell when a video came out, though sometimes only about. */
+        fun newer(old: List<Item>, new: List<Item>, now: Long): List<Item> {
+            val ids = old.mapTo(HashSet()) { it.video }; val last = old.groupBy { it.channel }.mapValues { (_, v) -> v.maxOf { it.published ?: 0 } }
+            return new.filter { i -> i.video !in ids && !i.short && (i.published ?: 0).let { at -> at > now - 3 * 86_400_000L && at > (last[i.channel] ?: return@let false) } }
+        }
 
         /** A channel that gave no answer this time keeps what it had. */
         fun merge(old: List<Item>, new: List<Item>): List<Item> {

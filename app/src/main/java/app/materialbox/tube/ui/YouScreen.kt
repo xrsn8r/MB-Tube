@@ -146,7 +146,7 @@ private fun VideoRow(title: String, videos: List<Item>, watched: Map<String, Pre
             items(videos, { it.video!! }) { v ->
                 Column(Modifier.width(200.dp).clip(MaterialTheme.shapes.large).clickable { onVideo(v) }, Arrangement.spacedBy(6.dp)) {
                     Thumbnail(v, v.part(watched))
-                    Text(v.title, Modifier.padding(horizontal = 4.dp).padding(bottom = 4.dp), style = MaterialTheme.typography.titleSmall, maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(v.name(), Modifier.padding(horizontal = 4.dp).padding(bottom = 4.dp), style = MaterialTheme.typography.titleSmall, maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

@@ -78,7 +78,8 @@ import kotlinx.coroutines.isActive
 fun ShortsScreen(onChannel: (Channel) -> Unit) {
     val app = LocalAppContainer.current; val feed = app.shorts; val context = LocalContext.current; val view = LocalView.current
     val s by feed.state.collectAsStateWithLifecycle(); val followed by app.subscriptions.all.collectAsStateWithLifecycle(); val me by app.accounts.me.collectAsStateWithLifecycle()
-    val player = remember { ShortsPlayer(context.applicationContext, app.http, app.scope, feed, app.prefs.choices.value.quality, app.watching::reached) }
+    val player = remember { ShortsPlayer(context.applicationContext, app.http, app.scope, feed, app.largest(), app.watching::reached) }
+    LaunchedEffect(player) { app.resized.collect { player.fit(app.largest()) } }
     var comments by remember { mutableStateOf<String?>(null) }; var saving by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(feed.round) { feed.start() }
     LifecycleStartEffect(player) {

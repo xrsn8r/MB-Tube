@@ -105,7 +105,7 @@ private fun ShelfRow(s: ProfilePage.Shelf, watched: Map<String, Prefs.Place>, op
 
 @Composable
 private fun Names(i: Item, modifier: Modifier = Modifier) = Column(modifier, Arrangement.spacedBy(2.dp)) {
-    Text(i.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    Text(i.name(), style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
     i.line()?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
 }
 

@@ -1,5 +1,6 @@
 package app.materialbox.tube.player
 
+import app.materialbox.tube.ui.name
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -78,9 +79,9 @@ internal fun MoreMenu(s: PlayState, signedIn: Boolean, download: String, queued:
 
 /** Everything YouTube tells about the video. */
 @Composable
-internal fun Details(a: About, title: String) = Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(top = 8.dp, bottom = 32.dp), Arrangement.spacedBy(20.dp)) {
+internal fun Details(a: About, title: String, dislikes: String? = null) = Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(top = 8.dp, bottom = 32.dp), Arrangement.spacedBy(20.dp)) {
     Text(a.title ?: title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-    val told = listOfNotNull(a.likes.number()?.let { it to "Likes" }, a.views.number()?.let { it.removeSuffix(" views").removeSuffix(" view") to "Views" }, a.day()?.let { it to "Published" })
+    val told = listOfNotNull(a.likes.number()?.let { it to "Likes" }, dislikes?.let { it to "Dislikes" }, a.views.number()?.let { it.removeSuffix(" views").removeSuffix(" view") to "Views" }, a.day()?.let { it to "Published" })
     if (told.isNotEmpty()) Row(Modifier.fillMaxWidth()) {
         for ((n, what) in told) Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(n, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(what, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
@@ -106,7 +107,7 @@ internal fun QueueList(queue: List<Item>, onPlay: (String) -> Unit, onMove: (Str
                 Box(rows.handle(id).size(44.dp), Alignment.Center) { Icon(Icons.Rounded.DragHandle, "Move", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
                 Box(Modifier.width(104.dp)) { Thumbnail(v.copy(badge = null), null) }
                 Column(Modifier.weight(1f).padding(start = 8.dp)) {
-                    Text(v.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(v.name(), style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     v.line()?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
                 IconButton({ onRemove(id) }) { Icon(Icons.Rounded.Close, "Remove", tint = MaterialTheme.colorScheme.onSurfaceVariant) }

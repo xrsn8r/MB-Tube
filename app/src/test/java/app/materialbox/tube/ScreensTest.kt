@@ -1,5 +1,7 @@
 package app.materialbox.tube
 
+import okhttp3.ResponseBody.Companion.toResponseBody
+import okhttp3.OkHttpClient
 import androidx.compose.foundation.layout.offset
 import app.materialbox.tube.data.id
 import androidx.compose.ui.test.performScrollToIndex
@@ -166,7 +168,7 @@ class ScreensTest {
         val s = androidx.compose.runtime.mutableStateOf(ChannelState("UC1", profile, 0, mapOf(0 to TabState(home, false), 1 to TabState(ProfilePage(items = some + (1..6).map { Item("v$it", title = "Boat number $it", about = "${it}K views") }, orders = listOf(ProfilePage.Order("Latest", "l", true), ProfilePage.Order("Popular", "p"))), false),
             2 to TabState(ProfilePage(items = shorts), false), 3 to TabState(ProfilePage(items = lists), false), 4 to TabState(ProfilePage(items = posts), false)), loading = false))
         var followed = false; var order = ""; var list = ""; var asked = false
-        show("channel") { ChannelPage(saltwind, s.value, false, emptyMap(), ChannelDo({ followed = true }, { s.value = s.value.copy(tab = it) }, { order = it }, onAbout = { asked = true; s.value = s.value.copy(about = ProfileAbout(profile.description, "Joined Mar 21, 2008", "5M views", "Norway", listOf(ProfileAbout.Link("Our site", "saltwind.test", "https://saltwind.test")))) }, onSeek = { s.value = s.value.copy(sought = it, found = TabState(ProfilePage(items = if (it.isNullOrBlank()) emptyList() else some), false)) }, open = Open(list = { t, id -> list = "$t $id" }))) }
+        show("channel") { ChannelPage(saltwind, s.value, false, emptyMap(), ChannelDo({ followed = true }, onTab = { s.value = s.value.copy(tab = it) }, onOrder = { order = it }, onAbout = { asked = true; s.value = s.value.copy(about = ProfileAbout(profile.description, "Joined Mar 21, 2008", "5M views", "Norway", listOf(ProfileAbout.Link("Our site", "saltwind.test", "https://saltwind.test")))) }, onSeek = { s.value = s.value.copy(sought = it, found = TabState(ProfilePage(items = if (it.isNullOrBlank()) emptyList() else some), false)) }, open = Open(list = { t, id -> list = "$t $id" }))) }
         rule.onNodeWithText("310K subscribers · 117 videos").assertIsDisplayed(); rule.onNodeWithText("@saltwind").assertIsDisplayed(); rule.onNodeWithText("Subscribe").performClick(); assertTrue(followed)
         fun shoot(n: String) { rule.waitForIdle(); System.getenv("MB_SHOTS")?.let { d -> java.io.File(d, "tube-channel-$n.png").outputStream().use { o -> rule.onRoot().captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 90, o) } } }
         for (t in listOf("Videos", "Shorts", "Playlists", "Posts")) { rule.onAllNodesWithText(t)[0].performClick(); shoot(t.lowercase()) }
@@ -178,6 +180,28 @@ class ScreensTest {
         rule.onNodeWithContentDescription("Search this channel").performClick(); rule.onNode(androidx.compose.ui.test.hasSetTextAction()).run { performTextInput("lens"); performImeAction() }; rule.waitForIdle(); assertEquals("lens", s.value.sought); shoot("found")
         rule.onNodeWithContentDescription("Back to the channel").performClick(); rule.waitForIdle(); assertEquals(null, s.value.sought)
         rule.onNode(androidx.compose.ui.test.hasScrollToIndexAction()).performScrollToIndex(0); rule.onNodeWithText("We build small boats by the sea.").performClick(); assertTrue(asked); rule.waitForIdle(); rule.onNodeWithText("Our site").assertIsDisplayed()
+    }
+
+    @Test fun aBellForAChannel() {
+        val rings = androidx.compose.runtime.mutableStateOf(false)
+        show("bell") { ChannelPage(saltwind, ChannelState("UC1", profile, 0, mapOf(0 to TabState(home, false)), loading = false), true, emptyMap(), ChannelDo(onBell = { rings.value = !rings.value }), rings.value) }
+        rule.onNodeWithContentDescription("Tell me about new videos").performClick(); assertTrue(rings.value); rule.onNodeWithContentDescription("Stop telling me about new videos").assertIsDisplayed(); shoot("bell")
+    }
+
+    /** DeArrow's title is on the page, and YouTube's own stays in the details. */
+    @Test fun whatViewersAdd() {
+        val http = OkHttpClient.Builder().addInterceptor { c -> okhttp3.Response.Builder().request(c.request()).protocol(okhttp3.Protocol.HTTP_1_1).code(200).message("").body("""{"a1":{"titles":[{"title":"Lighthouse lenses are ground by hand","votes":2}]}}""".toResponseBody()).build() }.build()
+        val from = app.materialbox.tube.data.Community(http, java.nio.file.Files.createTempDirectory("tube").toFile(), kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default)); val s = state.copy(dislikes = "1.3K")
+        show("dearrow") { androidx.compose.runtime.CompositionLocalProvider(app.materialbox.tube.ui.LocalArrow provides app.materialbox.tube.ui.Arrow(from, true, true)) { Column { Player(s, true, Modifier.fillMaxWidth().aspectRatio(16f / 9)); WatchPage(s, emptyMap(), {}, {}, {}, {}, following = true, onLike = {}) } } }
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("Lighthouse lenses are ground by hand").fetchSemanticsNodes().isNotEmpty() }; rule.onNodeWithContentDescription("1.3K dislikes").assertIsDisplayed(); shoot("dearrow")
+    }
+
+    /** A phone's connection picks the size, and Settings has one for each. */
+    @Test fun aSizeForEachConnection() {
+        val c = androidx.compose.runtime.mutableStateOf(Choices())
+        show("settings-new") { Settings(c.value, { c.value = c.value.it() }, CoresState(), false, UpdateState.UpToDate, {}, {}, {}, {}, {}, {}) }
+        rule.onNodeWithText("Largest picture on mobile data").assertIsDisplayed(); rule.onNodeWithText("360p").performClick(); assertEquals(360, c.value.mobile); assertEquals(1080, c.value.quality)
+        rule.onNodeWithText("DeArrow").performScrollTo(); shoot("settings-dearrow")
     }
 
     @Test fun startingOnHome() {

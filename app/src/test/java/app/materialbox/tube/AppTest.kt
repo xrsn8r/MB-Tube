@@ -54,6 +54,8 @@ class AppTest {
 
     @Before fun start() {
         fun v(n: String) = """{"video":"$n","channel":"$id","title":"Video $n","about":"Ivy Lane • 1.2M • 9d ago"}"""
+        // Nothing here asks the real services.
+        container.prefs.change { copy(titles = false, pictures = false, dislikes = false) }
         container.core = { Core(CoreInfo(1, 2, "", "", ""), BiFunction { call, asked ->
             when (call) {
                 "signIn" -> """{"ok":{"code":"QRS TUV WXY"}}"""

@@ -1,5 +1,10 @@
 package app.materialbox.tube
 
+import kotlinx.coroutines.flow.combine
+import app.materialbox.tube.data.NewVideos
+import app.materialbox.tube.data.Bells
+import app.materialbox.tube.data.Connection
+import app.materialbox.tube.data.Community
 import app.materialbox.tube.player.streamsOf
 import app.materialbox.tube.player.DownloadsService
 import app.materialbox.tube.data.Downloads
@@ -42,7 +47,7 @@ class TubeApp : Application(), SingletonImageLoader.Factory {
 }
 
 /** Everything the screens share, made once. */
-class AppContainer(app: Application) {
+class AppContainer(private val app: Application) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val http = OkHttpClient()
     val cores = Cores(app, http, scope)
@@ -57,6 +62,14 @@ class AppContainer(app: Application) {
     internal val watching = Watching(youtube, scope) { accounts.me.value != null && prefs.choices.value.history }
     val downloads = Downloads(File(app.filesDir, "downloads"), youtube, http, scope, DownloadsService.usable(app, prefs.choices.map { it.wifiOnly }), ::streamsOf) { DownloadsService.start(app) }
     val playing = Playing(app, youtube, http, prefs, scope, downloads, watching::reached, { a -> if (a.subscribed) a.channelId?.let { subscriptions.learn(Channel(it, a.author.orEmpty(), a.authorImage)) } }) { v -> if (history.state.value.firstOrNull()?.video != v.video) history.change { l -> (listOf(v) + l.filter { it.video != v.video }).take(300) } }
+    val community = Community(http, File(app.cacheDir, "community"), scope)
+    internal fun largest() = prefs.choices.value.let { if (Connection.counted(app)) it.mobile else it.quality }
+    internal val resized = combine(Connection.free(app), prefs.choices.map { it.quality to it.mobile }) { free, sizes -> free to sizes }.distinctUntilChanged()
+    init { playing.largest = ::largest; playing.resized = resized; playing.dislikes = { if (prefs.choices.value.dislikes) community.dislikes(it) else null } }
+    internal val bells = Kept(File(app.filesDir, "bells.json"), Bells.serializer(), Bells(), scope)
+    val newVideos = NewVideos(app, prefs, subscriptions, bells, community, scope)
+    /** The app is on the screen. */
+    var front = false
     init { playing.remember(Kept(File(app.filesDir, "open.json"), ListSerializer(Item.serializer()), emptyList(), scope)) }
     val shorts = ShortsFeed(youtube, Kept(File(app.filesDir, "shorts.json"), ShortsMemory.serializer(), ShortsMemory(), scope), scope) { accounts.me.value != null }
     /** Something opened or shared from another app, until the screen gets to it. */
