@@ -40,7 +40,7 @@ internal fun PlayerSheet(sheet: Sheet, s: PlayState, at: Long, playing: Playing,
         Sheet.QUALITY -> "Quality" to listOf(Choice("Auto", s.size == null, "The size in Settings, lower when your connection can't keep up") { playing.size(null) }) + s.offer.sizes.map { Choice(sizeName(it), s.size == it) { playing.size(it) } }
         Sheet.SUBTITLES -> "Subtitles" to listOf(Choice("Off", s.offer.subtitles.none { it.on }) { playing.subtitles(null) }) + s.offer.subtitles.map { Choice(it.label, it.on) { playing.subtitles(it) } }
         Sheet.AUDIO -> "Spoken language" to s.offer.audio.map { Choice(it.label, it.on) { playing.audio(it) } }
-        Sheet.SPEED -> "Speed" to SPEEDS.map { Choice(if (it == 1f) "Normal" else speedName(it), s.speed == it) { playing.speed(it) } }
+        Sheet.SPEED -> "Speed" to SPEEDS.map { Choice(if (it == 1f) "Normal" else speedName(it), s.speed == it, if (s.speed == it && it != 1f && !s.live && s.maker != null) "For all videos by ${s.about?.author ?: "this channel"}" else null) { playing.speed(it) } }
         Sheet.SLEEP -> "Sleep timer" to playing.sleep.value.let { on ->
             listOf(Choice("Off", on == null) { playing.awake() }, Choice("After this video", on != null && on.until == null) { playing.sleepAtEnd() }) + listOf(10, 20, 30, 45, 60, 90).map { n -> Choice("$n minutes", false) { playing.sleepIn(n) } } +
                 listOfNotNull(on?.takeIf { it.until != null }?.let { Choice(it.told()!!, true) {} })

@@ -2,6 +2,7 @@
 
 package app.materialbox.tube.player
 
+import app.materialbox.tube.data.Subscriptions
 import app.materialbox.tube.data.short
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.Flow
@@ -76,6 +77,8 @@ data class PlayState(
     val next: Item? = null, /** Seconds until [next] starts. */ val countdown: Int? = null,
 ) {
     val live get() = video?.live ?: item?.live ?: false
+    /** The id of its channel, once that's known. */
+    val maker get() = (about?.channelId ?: item?.channel)?.takeIf(Subscriptions.ID::matches)
 }
 
 /** When the player stops by itself; no [until] means at the end of the video. */
@@ -128,6 +131,10 @@ class Playing(private val app: Context, private val youtube: YouTube, http: OkHt
     internal var largest: () -> Int = { prefs.choices.value.quality }; internal var resized: Flow<*> = emptyFlow<Unit>()
     private var fitting: Job? = null
     private var sizing: Sizing? = null
+    /** The speed for each channel, by its id. */
+    internal var speeds: Kept<Map<String, Float>>? = null
+    /** Picked for the open video, maybe before its channel is known. */
+    private var pace: Float? = null
     internal var dislikes: suspend (String) -> Long? = { null }
 
     private val history = ArrayDeque<Item>()
@@ -185,7 +192,7 @@ class Playing(private val app: Context, private val youtube: YouTube, http: OkHt
 
     /** Remembers the open video in [place], and brings back the one that's there. */
     internal fun remember(place: Kept<List<Item>>) { kept = place; place.state.value.let { all -> all.firstOrNull()?.let { _queue.value = all.drop(1); wait(it) } } }
-    private fun wait(item: Item) { val at = prefs.watched.value[item.video]; waiting = true; _at.value = at?.atMs ?: 0; _state.update { PlayState(item, speed = it.speed, lengthMs = at?.lengthMs ?: 0, next = _queue.value.firstOrNull()) } }
+    private fun wait(item: Item) { val at = prefs.watched.value[item.video]; waiting = true; _at.value = at?.atMs ?: 0; _state.update { PlayState(item, lengthMs = at?.lengthMs ?: 0, next = _queue.value.firstOrNull()).run { copy(speed = usual(this)) } } }
     private fun keepOpen() { val s = _state.value; kept?.change { if (s.item == null || (s.ended && _queue.value.isEmpty())) emptyList() else listOf(s.item) + _queue.value } }
     /** Goes on with a video from before. */
     fun wake() { if (waiting) _state.value.item?.let { start(it, back = true) } }
@@ -203,10 +210,10 @@ class Playing(private val app: Context, private val youtube: YouTube, http: OkHt
         // The old video stops but stays loaded, so the notification lasts until the new one is there.
         _player.value?.stop()
         val saved = downloads.saved(id)
-        _state.value = PlayState(item, about = saved?.about, segments = saved?.segments.orEmpty(), speed = _state.value.speed, loading = true, playing = true, next = _queue.value.firstOrNull())
-        keepOpen(); prepare(); load(from)
+        _state.value = PlayState(item, about = saved?.about, segments = saved?.segments.orEmpty(), loading = true, playing = true, next = _queue.value.firstOrNull())
+        pace = null; keepOpen(); prepare(); settleSpeed(); load(from)
         opening = scope.launch {
-            launch { attempt { youtube.about(id) }.onSuccess { a -> _state.update { it.copy(item = it.item?.named(a), about = a, next = _queue.value.firstOrNull() ?: nextOf(a)) }; if (item.title.isEmpty()) keepOpen(); if (_state.value.ended) ended() } }
+            launch { attempt { youtube.about(id) }.onSuccess { all -> val a = if (prefs.choices.value.shorts) all else all.withoutShorts(); _state.update { it.copy(item = it.item?.named(a), about = a, next = _queue.value.firstOrNull() ?: nextOf(a)) }; settleSpeed(); if (item.title.isEmpty()) keepOpen(); if (_state.value.ended) ended() } }
             launch { attempt { dislikes(id) }.getOrNull()?.let { n -> _state.update { it.copy(dislikes = short(n)) } } }
             launch { if (prefs.choices.value.skipping != Skipping.OFF) attempt { youtube.segments(id) }.onSuccess { s -> _state.update { it.copy(segments = s) } } }
         }
@@ -228,7 +235,7 @@ class Playing(private val app: Context, private val youtube: YouTube, http: OkHt
             attempt { downloads.saved(item.video)?.let { it.video() to it.source(downloads, this@Playing.from) } ?: youtube.video(item.video!!).let { it to source(it, item, this@Playing.from, sabr = retried) } }.fold({ (video, source) ->
                 val player = _player.value ?: return@fold
                 asking = false
-                _state.update { it.copy(video = video) }
+                _state.update { it.copy(video = video) }; settleSpeed()
                 player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().clearOverrides().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
                 sizing?.begin(_state.value.size, largest())
                 if (video.live) player.setMediaSource(source) else player.setMediaSource(source, at)
@@ -270,7 +277,15 @@ class Playing(private val app: Context, private val youtube: YouTube, http: OkHt
     /** Leaves the ended video as it is. */
     fun stay() { counting?.cancel(); _state.update { it.copy(countdown = null) } }
 
-    fun speed(x: Float) { _state.update { it.copy(speed = x) }; if (!hurried) _player.value?.setPlaybackSpeed(x) }
+    /** For this video and every other one of its channel. */
+    fun speed(x: Float) { pace = x; settleSpeed() }
+    private fun usual(s: PlayState) = if (s.live) 1f else s.maker?.let { speeds?.state?.value?.get(it) } ?: 1f
+    /** Whenever more is known about the video. */
+    private fun settleSpeed() {
+        val s = _state.value; val x = pace ?: usual(s)
+        if (pace != null && !s.live) s.maker?.let { c -> speeds?.change { if (x == 1f) it - c else it + (c to x) } }
+        _state.update { it.copy(speed = x) }; if (!hurried) _player.value?.setPlaybackSpeed(x)
+    }
     /** Double speed while a finger is held down. */
     fun hurry(on: Boolean) { hurried = on; _player.value?.setPlaybackSpeed(if (on) 2f else _state.value.speed) }
 
@@ -299,7 +314,7 @@ class Playing(private val app: Context, private val youtube: YouTube, http: OkHt
         listOf(opening, loading, ticking, counting, fitting).forEach { it?.cancel() }; ticking = null; asking = false; hurried = false; history.clear()
         session?.let { PlaybackService.withdraw(app, it) }; session = null
         sizing = null; _player.value.let { p -> _player.value = null; p?.release() }
-        _state.value = PlayState(speed = _state.value.speed); _at.value = 0
+        _state.value = PlayState(); _at.value = 0
     }
 
     /** With nobody looking, only the sound is downloaded. */
@@ -422,6 +437,7 @@ class Playing(private val app: Context, private val youtube: YouTube, http: OkHt
 }
 
 /** Something opened from a link has no title until YouTube tells it. */
+private fun About.withoutShorts() = copy(next = next.map { g -> g.copy(items = g.items.filter { !it.short }) })
 private fun Item.named(a: About) = if (title.isNotEmpty()) this else copy(title = a.title.orEmpty(), about = listOfNotNull(a.author, a.views).joinToString(" • ").ifEmpty { null })
 
 /** Where YouTube says it was left on another device, when it wasn't nearly over. */

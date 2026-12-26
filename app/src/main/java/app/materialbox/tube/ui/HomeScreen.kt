@@ -111,28 +111,29 @@ fun HomeScreen(onVideo: (Item) -> Unit, onSettings: () -> Unit) {
     val stream = model.of(topic); val s by stream.state.collectAsStateWithLifecycle()
     val watched by container.prefs.watched.collectAsStateWithLifecycle()
     LaunchedEffect(stream) { stream.start() }
-    Home(topic, s, watched, { topic = it }, stream::more, stream::refresh, onVideo, onSettings)
+    val choices by container.prefs.choices.collectAsStateWithLifecycle()
+    Home(topic, s, watched, { topic = it }, stream::more, stream::refresh, onVideo, onSettings, choices.shorts)
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
 @Composable
-internal fun Home(topic: Topic, s: StreamState, watched: Map<String, Prefs.Place>, onTopic: (Topic) -> Unit, onMore: () -> Unit, onRefresh: () -> Unit, onVideo: (Item) -> Unit, onSettings: () -> Unit) = GlassPage({
+internal fun Home(topic: Topic, s: StreamState, watched: Map<String, Prefs.Place>, onTopic: (Topic) -> Unit, onMore: () -> Unit, onRefresh: () -> Unit, onVideo: (Item) -> Unit, onSettings: () -> Unit, shorts: Boolean = true) = GlassPage({
     Row(Modifier.fillMaxWidth().padding(start = Edge, end = 8.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("MB Tube", Modifier.weight(1f), style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.onBackground)
         IconButton(onSettings) { Icon(Icons.Rounded.Settings, "Settings", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
     Picks(Topic.entries.map { it.label }, topic.ordinal) { onTopic(Topic.entries[it]) }
 }) { top ->
-    val list = remember(topic) { LazyListState() }
+    val list = remember(topic) { LazyListState() }; val shown = remember(s.videos, shorts) { if (shorts) s.videos else s.videos.filter { !it.short } }
     WhenNearEnd(list, s.videos.size, onMore)
     when {
         s.videos.isEmpty() && s.trouble != null -> Problem(s.trouble, onAgain = onRefresh)
-        s.videos.isEmpty() && !s.loading && !s.more -> Problem("YouTube has nothing here right now", onAgain = onRefresh)
+        shown.isEmpty() && !s.loading && !s.more -> Problem("YouTube has nothing here right now", onAgain = onRefresh)
         s.videos.isEmpty() -> Box(Modifier.fillMaxSize(), Alignment.Center) { LoadingIndicator() }
         else -> Pulled(s.refreshing, onRefresh, top) {
             LazyColumn(Modifier.fillMaxSize(), list, contentPadding = pagePadding(top), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                videoCards(s.videos, watched, onVideo)
-                if (s.loading) item("loading") { Box(Modifier.fillMaxWidth().padding(16.dp), Alignment.Center) { LoadingIndicator() } }
+                videoCards(shown, watched, onVideo)
+                if (s.loading || shown.isEmpty()) item("loading") { Box(Modifier.fillMaxWidth().padding(16.dp), Alignment.Center) { LoadingIndicator() } }
             }
         }
     }

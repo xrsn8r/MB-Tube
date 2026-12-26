@@ -88,12 +88,12 @@ fun SubscriptionsScreen(onVideo: (Item) -> Unit, onChannel: (Channel) -> Unit, o
             if (new > 0) subs.refresh(manual = true)
         }
     }
-    Subscribed(channels, news.videos, s, said, watched, { pick.launch(arrayOf("*/*")) }, { subs.refresh(manual = true) }, onVideo, onChannel, signedIn = me != null, onMore = subs::more, seen = seen, kind = kind, onKind = { kind = it }, onAll = onAll)
+    Subscribed(channels, news.videos, s, said, watched, { pick.launch(arrayOf("*/*")) }, { subs.refresh(manual = true) }, onVideo, onChannel, signedIn = me != null, onMore = subs::more, seen = seen, kind = kind, onKind = { kind = it }, onAll = onAll, shorts = container.prefs.choices.collectAsStateWithLifecycle().value.shorts)
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
 @Composable
-internal fun Subscribed(channels: List<Channel>, videos: List<Item>, s: NewsState, said: String?, watched: Map<String, Prefs.Place>, onImport: () -> Unit, onRefresh: () -> Unit, onVideo: (Item) -> Unit, onChannel: (Channel) -> Unit, signedIn: Boolean = false, onMore: () -> Unit = {}, seen: Map<String, String> = emptyMap(), kind: Kind = Kind.ALL, onKind: (Kind) -> Unit = {}, onAll: () -> Unit = {}) = GlassPage({
+internal fun Subscribed(channels: List<Channel>, videos: List<Item>, s: NewsState, said: String?, watched: Map<String, Prefs.Place>, onImport: () -> Unit, onRefresh: () -> Unit, onVideo: (Item) -> Unit, onChannel: (Channel) -> Unit, signedIn: Boolean = false, onMore: () -> Unit = {}, seen: Map<String, String> = emptyMap(), kind: Kind = Kind.ALL, onKind: (Kind) -> Unit = {}, onAll: () -> Unit = {}, shorts: Boolean = true) = GlassPage({
     Row(Modifier.fillMaxWidth().padding(start = Edge, end = 8.dp, top = 12.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("Subscriptions", Modifier.weight(1f), style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.onBackground)
         if (channels.isNotEmpty() && !signedIn) IconButton(onImport) { Icon(Icons.Rounded.FileOpen, "Add from a file", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -108,13 +108,14 @@ internal fun Subscribed(channels: List<Channel>, videos: List<Item>, s: NewsStat
     }
     val list = rememberLazyListState()
     // Without an account there's nothing but videos and what's live now, so only what there is can be picked.
-    val kinds = Kind.entries.filter { k -> k == Kind.ALL || k == kind || signedIn || videos.any(k.has) }
-    val shown = remember(videos, kind) { videos.filter(kind.has) }
+    @Suppress("NAME_SHADOWING") val kind = if (kind == Kind.SHORTS && !shorts) Kind.ALL else kind
+    val kinds = Kind.entries.filter { k -> (shorts || k != Kind.SHORTS) && (k == Kind.ALL || k == kind || signedIn || videos.any(k.has)) }
+    val shown = remember(videos, kind, shorts) { videos.filter { kind.has(it) && (shorts || !it.short) } }
     // Something rare could be asked for forever.
     if (signedIn && (kind == Kind.ALL || videos.size < 200)) WhenNearEnd(list, videos.size, onMore)
     Pulled(s.loading && videos.isNotEmpty(), onRefresh, top) {
         LazyColumn(Modifier.fillMaxSize(), list, contentPadding = pagePadding(top), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-            if (channels.isNotEmpty()) item("channels") { ChannelStrip(channels, videos, seen, onChannel, onAll) }
+            if (channels.isNotEmpty()) item("channels") { ChannelStrip(channels, remember(videos, shorts) { if (shorts) videos else videos.filter { !it.short } }, seen, onChannel, onAll) }
             if (videos.isNotEmpty() && kinds.size > 1) item("kinds") { Picks(kinds.map { it.label }, kinds.indexOf(kind)) { onKind(kinds[it]) } }
             if (s.trouble != null) item("trouble") { Text(s.trouble, Modifier.padding(horizontal = Edge), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             if (videos.isEmpty() && s.loading) item("loading") { Box(Modifier.fillMaxWidth().padding(48.dp), Alignment.Center) { LoadingIndicator() } }

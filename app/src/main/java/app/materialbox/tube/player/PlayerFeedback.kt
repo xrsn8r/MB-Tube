@@ -2,6 +2,16 @@
 
 package app.materialbox.tube.player
 
+import dev.chrisbanes.haze.HazeState
+import androidx.compose.runtime.remember
+import androidx.compose.material.icons.rounded.FastForward
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.Row
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.height
 import android.media.AudioManager
 import androidx.activity.ComponentActivity
@@ -104,5 +114,19 @@ internal fun FeedbackBubble(feedback: GestureFeedback, modifier: Modifier = Modi
         feedback.icon?.let { Icon(it, null, tint = Color.White, modifier = Modifier.size(32.dp)) }
         Text(feedback.text, color = Color.White, style = MaterialTheme.typography.titleLarge)
         feedback.level?.let { LinearProgressIndicator(progress = { it }, modifier = Modifier.width(160.dp)) }
+    }
+}
+
+/** A few words on glass at the top of the picture, for as long as there's a [text]. */
+@Composable
+internal fun Pill(text: String?, fast: Boolean, haze: HazeState, modifier: Modifier = Modifier) {
+    // What it said stays while it fades.
+    val last = remember { arrayOf("" to false) }; if (text != null) last[0] = text to fast
+    AnimatedVisibility(text != null, modifier, fadeIn() + scaleIn(initialScale = 0.85f), fadeOut() + scaleOut(targetScale = 0.85f)) {
+        val (words, forward) = last[0]
+        Row(Modifier.glass(haze, CircleShape).padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            if (forward) Icon(Icons.Rounded.FastForward, null, Modifier.size(18.dp), Color.White)
+            Text(words, color = Color.White, style = MaterialTheme.typography.labelLarge)
+        }
     }
 }

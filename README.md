@@ -5,7 +5,7 @@ YouTube for Android in the MaterialBox style.
 - **Home:** "For you" is made on the phone, from what YouTube suggests next to videos you watched and new ones from your channels. Gaming, News, Sports and Live come from YouTube.
 - **Your account:** sign in with a code on YouTube's own page, so the app never sees a password. That brings your recommendations, subscriptions, playlists and history, and lets you like and save videos. It's optional.
 - **Subscriptions:** follow channels without an account too. They stay on the phone, and can be brought over from Google Takeout or NewPipe. New videos are marked with a dot, and can be narrowed to today, Shorts or live ones.
-- **Shorts:** a tab of their own, swiped up and down. What comes next is based on those you liked or watched to the end, also without an account.
+- **Shorts:** a tab of their own, swiped up and down. What comes next is based on those you liked or watched to the end, also without an account. Don't want them? One switch hides them everywhere but in search and on channel pages.
 - **Queue:** press and hold a video, or tap its three dots, to play it next or add it to the queue. Playlists play from start to end.
 - **Links:** YouTube links from other apps can open here, once Android's settings allow it. Sharing a link to MB Tube always works.
 - **Comments:** read them and their replies right under the video, while it keeps playing.
@@ -18,7 +18,9 @@ YouTube for Android in the MaterialBox style.
 - **New videos:** a notification when a channel has one, for all channels or those whose bell you turn on. It looks about once an hour.
 - **Wi-Fi and mobile data:** a picture size for each. It only goes lower when the connection can't keep up.
 - **DeArrow and Return YouTube Dislike:** clearer titles and pictures, and about how many dislikes a video has. Each can be turned off.
-- **Also:** chapters, subtitles, other spoken languages, quality, speed, a sleep timer, what's up next, and carrying on where you left off, also after the app was closed.
+- **Speed:** remembered for each channel, so talks can play faster and everything else as usual.
+- **Backup:** settings, bells, speeds, watch history and channels in one file, for another phone. The YouTube sign-in is never in it.
+- **Also:** chapters, subtitles, other spoken languages, quality, a sleep timer, what's up next, and carrying on where you left off, also after the app was closed.
 
 ## The core updates by itself
 The part that talks to YouTube is [SmartTube](https://github.com/yuliskov/SmartTube)'s, used as it is. It isn't built into the app but comes as a small package of its own, so when SmartTube changes something, only that package has to be replaced:

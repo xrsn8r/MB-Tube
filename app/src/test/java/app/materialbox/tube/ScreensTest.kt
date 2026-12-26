@@ -134,6 +134,29 @@ class ScreensTest {
         rule.onAllNodesWithText("All")[0].performClick(); assertTrue(all)
     }
 
+    /** With Shorts hidden they're gone from both lists, and can't be picked. */
+    @Test fun hidesShorts() {
+        val more = some + Item("s1", title = "A tiny knot", about = "Ivy Lane • 2 hours ago", short = true); val home = androidx.compose.runtime.mutableStateOf(true)
+        show("hides-shorts") { if (home.value) Home(Topic.YOU, StreamState(more.reversed()), emptyMap(), {}, {}, {}, {}, {}, shorts = false) else Subscribed(listOf(Channel("UC1", "Ivy Lane")), more.reversed(), NewsState(), null, emptyMap(), {}, {}, {}, {}, signedIn = true, kind = app.materialbox.tube.data.Kind.SHORTS, shorts = false) }
+        rule.onNodeWithText("A tiny knot").assertDoesNotExist(); home.value = false; rule.waitForIdle(); rule.onNodeWithText("A tiny knot").assertDoesNotExist(); rule.onNodeWithText("Shorts").assertDoesNotExist(); rule.onNodeWithText("Live").assertExists()
+    }
+
+    @Test fun aBackupIsAskedAboutFirst() {
+        val b = app.materialbox.tube.data.Backup(1, channels = listOf(Channel("UC1", "Ivy Lane")), history = some); val found = androidx.compose.runtime.mutableStateOf<app.materialbox.tube.data.Backup?>(null); var restored = false
+        show("backup") { Settings(Choices(), {}, CoresState(), false, UpdateState.UpToDate, {}, {}, {}, {}, {}, {}, backup = { app.materialbox.tube.ui.BackupBox(found.value, null, {}, { found.value = b }, { found.value = null }) { restored = true } }) }
+        rule.onNodeWithText("Backup").performScrollTo().performClick(); rule.mainClock.advanceTimeBy(1_500); rule.waitForIdle(); shoot("backup-save")
+        rule.onNodeWithText("Restore").performScrollTo().performClick(); rule.waitForIdle(); assertFalse(restored); rule.onNodeWithText("1 channel", substring = true).assertExists(); shoot("backup-found")
+        rule.onNodeWithText("Restore").performClick(); assertTrue(restored)
+    }
+
+    @Test fun wordsOnGlass() {
+        show("pill") { val haze = dev.chrisbanes.haze.rememberHazeState(); Box(Modifier.fillMaxWidth().aspectRatio(16f / 9)) {
+            Column(Modifier.fillMaxSize().hazeSource(haze)) { listOf(0xFFE8B04A, 0xFFF5F1E6, 0xFF3E7CB1, 0xFFB23A48, 0xFF4F772D, 0xFFF2C14E).forEach { c -> androidx.compose.foundation.layout.Row(Modifier.weight(1f).fillMaxWidth()) { repeat(8) { n -> Box(Modifier.weight(1f).fillMaxSize().background(Color(c).copy(alpha = if (n % 2 == 0) 1f else 0.4f))) } } } }
+            app.materialbox.tube.player.Pill("2\u00d7 speed", true, haze, Modifier.align(androidx.compose.ui.Alignment.TopCenter).padding(top = 12.dp))
+        } }
+        rule.onNodeWithText("2\u00d7 speed").assertIsDisplayed()
+    }
+
     @Test fun everyChannel() {
         var gone: Channel? = null; val a = Channel("UC" + "a".repeat(22), "Saltwind Workshop"); val b = Channel("UC" + "b".repeat(22), "Ivy Lane")
         show("channels") { app.materialbox.tube.ui.AllChannels(listOf(a, b), setOf(b.id), { gone = it }, {}, {}) }

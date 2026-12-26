@@ -98,5 +98,7 @@ class ShortsFeed(private val youtube: YouTube, private val memory: Kept<ShortsMe
     }
 
     internal val liked get() = memory.state.value.liked
+    val taste: List<String> get() = memory.state.value.liked
+    fun addLiked(some: List<String>) = memory.change { it.copy(liked = (it.liked + some).distinct()) }
     fun forget() { memory.change { ShortsMemory() }; reset() }
 }

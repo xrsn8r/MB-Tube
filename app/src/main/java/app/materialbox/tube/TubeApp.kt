@@ -1,5 +1,7 @@
 package app.materialbox.tube
 
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.coroutines.flow.combine
 import app.materialbox.tube.data.NewVideos
 import app.materialbox.tube.data.Bells
@@ -70,7 +72,9 @@ class AppContainer(private val app: Application) {
     val newVideos = NewVideos(app, prefs, subscriptions, bells, community, scope)
     /** The app is on the screen. */
     var front = false
-    init { playing.remember(Kept(File(app.filesDir, "open.json"), ListSerializer(Item.serializer()), emptyList(), scope)) }
+    /** The speed picked for each channel, by its id. */
+    internal val speeds = Kept(File(app.filesDir, "speeds.json"), MapSerializer(String.serializer(), Float.serializer()), emptyMap(), scope)
+    init { playing.speeds = speeds; playing.remember(Kept(File(app.filesDir, "open.json"), ListSerializer(Item.serializer()), emptyList(), scope)) }
     val shorts = ShortsFeed(youtube, Kept(File(app.filesDir, "shorts.json"), ShortsMemory.serializer(), ShortsMemory(), scope), scope) { accounts.me.value != null }
     /** Something opened or shared from another app, until the screen gets to it. */
     val link = MutableStateFlow<String?>(null)

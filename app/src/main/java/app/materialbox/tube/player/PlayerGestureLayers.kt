@@ -2,6 +2,9 @@
 
 package app.materialbox.tube.player
 
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.hapticfeedback.HapticFeedback
 import android.media.AudioManager
 import androidx.activity.ComponentActivity
 import androidx.compose.animation.core.Spring
@@ -35,8 +38,9 @@ import kotlinx.coroutines.launch
 // remembered [PlayerMotion] and [PlayerUi].
 
 /** Holding a finger on the picture plays at double speed. */
-private fun PlayerUi.hold(playing: Playing, on: Boolean) {
+private fun PlayerUi.hold(playing: Playing, on: Boolean, haptics: HapticFeedback) {
     fast = on
+    haptics.performHapticFeedback(if (on) HapticFeedbackType.LongPress else HapticFeedbackType.GestureEnd)
     playing.hurry(on)
 }
 
@@ -54,6 +58,7 @@ internal fun FullscreenGestures(
     videoAspect: Float?,
 ) {
     val drag = remember { DragHolder() }
+    val haptics = LocalHapticFeedback.current
     val audio = remember { activity.getSystemService(AudioManager::class.java) }
     val density = LocalDensity.current
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -67,7 +72,7 @@ internal fun FullscreenGestures(
             Modifier
                 .fillMaxSize()
                 .padding(horizontal = zone)
-                .playerTaps(playing, ui::tap, onHold = { ui.hold(playing, it) }) { ui.skipBy(playing, it) }
+                .playerTaps(playing, ui::tap, onHold = { ui.hold(playing, it, haptics) }) { ui.skipBy(playing, it) }
         )
         // Sides: brightness (left) and volume (right), kept off the back gesture.
         for (left in listOf(true, false)) {
@@ -78,7 +83,7 @@ internal fun FullscreenGestures(
                     .width((zone - inset).coerceAtLeast(24.dp))
                     .fillMaxHeight()
                     .excludeFromBackGesture(with(density) { 200.dp.toPx() })
-                    .playerTaps(playing, ui::tap, onHold = { ui.hold(playing, it) }, fixedForward = !left) { ui.skipBy(playing, it) }
+                    .playerTaps(playing, ui::tap, onHold = { ui.hold(playing, it, haptics) }, fixedForward = !left) { ui.skipBy(playing, it) }
                     .levelDrag(activity, audio, brightness = left, holder = drag, topEdgePx = topEdgePx, allowed = { !ui.fast }) { ui.feedback = it }
             )
         }
@@ -138,8 +143,10 @@ internal fun MiniPlayerGestures(playing: Playing, motion: PlayerMotion, onExit: 
 
 /** Above the page: taps show the controls, twice skips, holding speeds up. Swipes are [watchDrag]'s. */
 @Composable
-internal fun WatchViewGestures(playing: Playing, ui: PlayerUi) =
-    Box(Modifier.fillMaxSize().playerTaps(playing, ui::tap, onHold = { ui.hold(playing, it) }) { ui.skipBy(playing, it) })
+internal fun WatchViewGestures(playing: Playing, ui: PlayerUi) {
+    val haptics = LocalHapticFeedback.current
+    Box(Modifier.fillMaxSize().playerTaps(playing, ui::tap, onHold = { ui.hold(playing, it, haptics) }) { ui.skipBy(playing, it) })
+}
 
 /** Fullscreen, between the side zones: seek (sideways), back to the page (down), what comes next (up). */
 @Composable

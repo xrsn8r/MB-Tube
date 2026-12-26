@@ -1,5 +1,7 @@
 package app.materialbox.tube
 
+import app.materialbox.tube.data.Prefs
+import app.materialbox.tube.data.restore
 import app.materialbox.tube.data.Item
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -146,6 +148,36 @@ class AppTest {
         }
         half("back-you", { rule.onNodeWithContentDescription("You").performClick() }, "Sign in to YouTube")
         half("back-settings", { rule.onNodeWithContentDescription("Settings").performClick() }, "SponsorBlock")
+    }
+
+    /** Without Shorts there's no tab for them, the tabs after it still work, and a link to one plays like any video. */
+    @Test fun withoutShorts() {
+        container.prefs.change { copy(shorts = false) }
+        rule.setContent { CompositionLocalProvider(LocalAppContainer provides container) { TubeTheme { AppRoot() } } }
+        wait("Video popular news"); rule.onNodeWithContentDescription("Shorts").assertDoesNotExist(); shoot("no-shorts")
+        rule.onNodeWithContentDescription("Subscriptions").performClick(); wait("Follow channels without an account"); rule.onNodeWithContentDescription("Subscriptions").assertIsSelected()
+        rule.onNodeWithContentDescription("You").performClick(); wait("Sign in to YouTube"); rule.onNodeWithContentDescription("You").assertIsSelected()
+        rule.runOnUiThread { container.link.value = "https://www.youtube.com/shorts/abcdefghijk" }; rule.waitUntil(5_000) { container.playing.state.value.item?.video == "abcdefghijk" }
+        rule.runOnUiThread { container.playing.close(); container.prefs.change { copy(shorts = true) } }; rule.waitForIdle(); rule.onNodeWithContentDescription("Shorts").assertExists()
+    }
+
+    /** Everything that's only on the phone comes back from a backup, next to what's there. */
+    @Test fun backsUpAndRestores() {
+        val other = "UC" + "b".repeat(22); val c = container
+        fun v(n: String) = Item(n, title = "Video $n")
+        c.prefs.change { copy(quality = 1440, black = true, shorts = false, notify = app.materialbox.tube.data.Notify.ALL) }; c.speeds.change { mapOf(id to 1.5f) }; c.newVideos.ring(id, true)
+        c.history.change { listOf(v("one"), v("two")) }; c.prefs.addPlaces(mapOf("one" to Prefs.Place(60_000, 600_000, 5))); c.subscriptions.add(listOf(Channel(id, "Ivy Lane"))); c.shorts.addLiked(listOf("s1"))
+        val text = app.materialbox.tube.data.Backup.of(c).text()
+        // Another phone, with a few things of its own.
+        c.prefs.forgetPlaces(); c.prefs.change { app.materialbox.tube.data.Choices(titles = false, pictures = false, dislikes = false) }; c.speeds.change { mapOf(other to 2f) }; c.bells.change { app.materialbox.tube.data.Bells(on = setOf(other)) }
+        c.history.change { listOf(v("three"), v("two")) }; c.prefs.addPlaces(mapOf("one" to Prefs.Place(90_000, 600_000, 9))); c.shorts.forget(); rule.runOnUiThread { c.subscriptions.toggle(Channel(id, "Ivy Lane")) }
+        assertTrue(c.subscriptions.own.isEmpty())
+        rule.runOnUiThread { c.restore(app.materialbox.tube.data.Backup.read(text)) }
+        c.prefs.choices.value.let { assertEquals(1440, it.quality); assertTrue(it.black); assertEquals(false, it.shorts); assertEquals("Android is asked first", app.materialbox.tube.data.Notify.OFF, it.notify) }
+        assertEquals(mapOf(other to 2f, id to 1.5f), c.speeds.state.value); assertEquals(setOf(other, id), c.bells.state.value.on); assertEquals(listOf("three", "two", "one"), c.history.state.value.map { it.video })
+        assertEquals("The newer place", 90_000L, c.prefs.watched.value["one"]!!.atMs); assertEquals(listOf(id), c.subscriptions.own.map { it.id }); assertEquals(listOf("s1"), c.shorts.taste)
+        fun says(t: String) = runCatching { app.materialbox.tube.data.Backup.read(t) }.exceptionOrNull()?.message
+        assertEquals("That isn't a backup of MB Tube", says("{}")); assertEquals("That isn't a backup of MB Tube", says("hello")); assertTrue(says("""{"mbTube":2}""")!!.contains("newer"))
     }
 
     @Test fun swipesThroughShorts() {

@@ -99,7 +99,7 @@ private fun BoxScope.Pages() {
     val link by container.link.collectAsStateWithLifecycle(); val context = LocalContext.current
     LaunchedEffect(link) {
         val text = link ?: return@LaunchedEffect
-        val to = linkIn(text); if (to != null && to !is Link.Watch) container.playing.stepAside()
+        val to = linkIn(text).let { if (it is Link.Short && !container.prefs.choices.value.shorts) Link.Watch(it.id) else it }; if (to != null && to !is Link.Watch) container.playing.stepAside()
         when (to) {
             null -> context.say("MB Tube can't open that link")
             is Link.Watch -> { watch(Item(to.id, title = "", image = "https://i.ytimg.com/vi/${to.id}/hqdefault.jpg"), to.atMs); to.list?.let { container.lineUpList(it, setOf(to.id), after = to.id) } }
@@ -133,7 +133,7 @@ private fun BoxScope.Pages() {
     }
     if (barPart > 0f) FloatingNavBar(tab, { to ->
         focus.clearFocus(); go(to)
-    }, haze, Modifier.align(Alignment.BottomCenter).graphicsLayer { translationY = (1f - barPart) * 160.dp.toPx() }, compact, last, onExpand = { small = false })
+    }, haze, Modifier.align(Alignment.BottomCenter).graphicsLayer { translationY = (1f - barPart) * 160.dp.toPx() }, compact, if (last == ShortsTab && !choices.shorts) 0 else last, onExpand = { small = false }, shorts = choices.shorts)
     if (open) PlayerHost(container.playing, container.prefs, container.subscriptions, signedIn = container.accounts.me.collectAsStateWithLifecycle().value != null, miniSide = if (compact) NavBarCompactInset else 12.dp, miniBottom = 12.dp + (if (compact) 0.dp else bar) + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(), behind = haze, onChannel = channel)
     }
     menu?.let { ItemMenu(it, channel) { menu = null } }

@@ -76,6 +76,8 @@ internal val NavBarSpace = NavBarControlHeight + 12.dp
 
 internal val Tabs = listOf(NavBarItem("Home", Icons.Outlined.Home, Icons.Rounded.Home), NavBarItem("Shorts", Icons.Outlined.Bolt, Icons.Rounded.Bolt), NavBarItem("Subscriptions", Icons.Outlined.Subscriptions, Icons.Rounded.Subscriptions), NavBarItem("You", Icons.Outlined.AccountCircle, Icons.Rounded.AccountCircle))
 
+internal const val ShortsTab = 1
+
 /** The room at each side of a small player that sits between the [compact][FloatingNavBar] bar's two buttons. */
 internal val NavBarCompactInset = 16.dp + NavBarControlHeight + 12.dp
 
@@ -85,13 +87,14 @@ internal val NavBarCompactInset = 16.dp + NavBarControlHeight + 12.dp
  * when none is open.
  */
 @Composable
-internal fun FloatingNavBar(selected: Int, onSelect: (Int) -> Unit, haze: HazeState, modifier: Modifier = Modifier, compact: Boolean = false, last: Int = 0, onExpand: () -> Unit = {}) {
+internal fun FloatingNavBar(selected: Int, onSelect: (Int) -> Unit, haze: HazeState, modifier: Modifier = Modifier, compact: Boolean = false, last: Int = 0, onExpand: () -> Unit = {}, shorts: Boolean = true) {
+    val shown = remember(shorts) { Tabs.indices.filter { shorts || it != ShortsTab } }
     val p by animateFloatAsState(if (compact) 1f else 0f, MaterialTheme.motionScheme.defaultSpatialSpec(), label = "compact")
     BoxWithConstraints(modifier.navigationBarsPadding().padding(horizontal = 16.dp).padding(bottom = 12.dp)) {
         val pill = maxWidth - NavBarControlHeight - 12.dp
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             Box(Modifier.width(pill + (NavBarControlHeight - pill) * p)) {
-                if (p < 1f) SwipeablePill(Tabs, if (selected < Tabs.size) selected else -1, onSelect, haze, Modifier.fillMaxWidth().graphicsLayer { alpha = (1f - p * 2f).coerceIn(0f, 1f) })
+                if (p < 1f) SwipeablePill(shown.map { Tabs[it] }, shown.indexOf(selected), { onSelect(shown[it]) }, haze, Modifier.fillMaxWidth().graphicsLayer { alpha = (1f - p * 2f).coerceIn(0f, 1f) })
                 if (p > 0f) {
                     val open = Tabs.getOrNull(selected)
                     RoundButton(if (open != null) "Show tabs" else Tabs[last].label, open?.selectedIcon ?: Tabs[last].icon, open != null, haze, Modifier.fillMaxWidth().graphicsLayer { alpha = (p * 2f - 1f).coerceIn(0f, 1f) }) { if (open != null) onExpand() else onSelect(last) }

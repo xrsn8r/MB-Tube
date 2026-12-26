@@ -1,5 +1,6 @@
 package app.materialbox.tube.data
 
+import kotlinx.serialization.Serializable
 import android.content.Context
 import androidx.core.content.edit
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,6 +31,7 @@ enum class Part(val id: String, val label: String, val skipped: String) {
     companion object { fun of(id: String) = entries.firstOrNull { it.id == id } }
 }
 
+@Serializable
 data class Choices(
     val autoplay: Boolean = true, val leaving: Leaving = Leaving.PICTURE, /** The largest picture on Wi-Fi. */ val quality: Int = 1080, val glow: Boolean = true,
     val skipping: Skipping = Skipping.AUTO, val parts: Set<Part> = setOf(Part.SPONSOR, Part.SELF, Part.REMINDER),
@@ -42,6 +44,7 @@ data class Choices(
     /** The largest picture on mobile data. */ val mobile: Int = 720,
     /** Whose new videos are told about. */ val notify: Notify = Notify.OFF,
     /** Titles and pictures from DeArrow, and counts from Return YouTube Dislike. */ val titles: Boolean = true, val pictures: Boolean = true, val dislikes: Boolean = true,
+    /** Off hides the tab and those among other videos. */ val shorts: Boolean = true,
 )
 
 /** How the player behaves, and how far each video was watched. */
@@ -58,7 +61,7 @@ class Prefs(context: Context) {
             putBoolean("autoplay", c.autoplay); putString("leaving", c.leaving.name); putInt("quality", c.quality); putBoolean("glow", c.glow)
             putString("skipping", c.skipping.name); putStringSet("parts", c.parts.map { it.id }.toSet()); putString("subtitles", c.subtitles); putBoolean("history", c.history)
             putString("look", c.look.name); putBoolean("black", c.black); putBoolean("wifiOnly", c.wifiOnly)
-            putInt("mobile", c.mobile); putString("notify", c.notify.name); putBoolean("titles", c.titles); putBoolean("pictures", c.pictures); putBoolean("dislikes", c.dislikes)
+            putInt("mobile", c.mobile); putString("notify", c.notify.name); putBoolean("titles", c.titles); putBoolean("pictures", c.pictures); putBoolean("dislikes", c.dislikes); putBoolean("shorts", c.shorts)
         }
     }
 
@@ -68,6 +71,7 @@ class Prefs(context: Context) {
             Skipping.entries.firstOrNull { it.name == kept.getString("skipping", null) } ?: d.skipping, kept.getStringSet("parts", null)?.mapNotNull(Part::of)?.toSet() ?: d.parts, kept.getString("subtitles", null),
             kept.getBoolean("history", d.history), Look.entries.firstOrNull { it.name == kept.getString("look", null) } ?: d.look, kept.getBoolean("black", d.black), kept.getBoolean("wifiOnly", d.wifiOnly),
             kept.getInt("mobile", d.mobile), Notify.entries.firstOrNull { it.name == kept.getString("notify", null) } ?: d.notify, kept.getBoolean("titles", d.titles), kept.getBoolean("pictures", d.pictures), kept.getBoolean("dislikes", d.dislikes),
+            kept.getBoolean("shorts", d.shorts),
         )
     }
 
@@ -91,6 +95,13 @@ class Prefs(context: Context) {
 
     fun forgetPlaces() { _watched.value = emptyMap(); places.edit { clear() } }
 
+    /** From a backup. Of two for the same video the newer one counts. */
+    fun addPlaces(some: Map<String, Place>) {
+        val all = (_watched.value.entries + some.filterValues { it.lengthMs > 0 }.entries).sortedByDescending { it.value.on }.distinctBy { it.key }.take(KEPT).associate { it.key to it.value }
+        _watched.value = all; places.edit { clear(); all.forEach { (id, p) -> putString(id, "${p.atMs} ${p.lengthMs} ${p.on}") } }
+    }
+
+    @Serializable
     data class Place(val atMs: Long, val lengthMs: Long, val on: Long) {
         val part get() = (atMs.toFloat() / lengthMs).coerceIn(0f, 1f)
         companion object {

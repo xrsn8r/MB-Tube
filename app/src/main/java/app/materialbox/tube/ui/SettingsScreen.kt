@@ -1,5 +1,7 @@
 package app.materialbox.tube.ui
 
+import androidx.compose.material.icons.rounded.SettingsBackupRestore
+import androidx.compose.material.icons.rounded.Bolt
 import android.content.Intent
 import android.text.format.DateUtils
 import androidx.compose.animation.AnimatedVisibility
@@ -99,12 +101,12 @@ fun SettingsScreen(onBack: () -> Unit) {
     Settings(choices, container.prefs::change, cores, container.cores.canGoBack, update, onBack, container.cores::check, container.cores::goBack, {
         // A new process, which is what opens the new core.
         context.startActivity(Intent.makeRestartActivityTask(context.packageManager.getLaunchIntentForPackage(context.packageName)!!.component)); Runtime.getRuntime().exit(0)
-    }, { container.updates.check() }, container.updates::install, history.size, signedIn = container.accounts.me.collectAsStateWithLifecycle().value != null) { container.history.change { emptyList() }; container.prefs.forgetPlaces(); container.shorts.forget() }
+    }, { container.updates.check() }, container.updates::install, history.size, signedIn = container.accounts.me.collectAsStateWithLifecycle().value != null, backup = { BackupSettings() }) { container.history.change { emptyList() }; container.prefs.forgetPlaces(); container.shorts.forget() }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun Settings(choices: Choices, onChange: (Choices.() -> Choices) -> Unit, c: CoresState, canGoBack: Boolean, update: UpdateState, onBack: () -> Unit, onCheck: () -> Unit, onGoBack: () -> Unit, onRestart: () -> Unit, onCheckApp: () -> Unit, onInstall: (app.materialbox.tube.update.Update) -> Unit, watched: Int = 0, signedIn: Boolean = false, onForget: () -> Unit = {}) =
+internal fun Settings(choices: Choices, onChange: (Choices.() -> Choices) -> Unit, c: CoresState, canGoBack: Boolean, update: UpdateState, onBack: () -> Unit, onCheck: () -> Unit, onGoBack: () -> Unit, onRestart: () -> Unit, onCheckApp: () -> Unit, onInstall: (app.materialbox.tube.update.Update) -> Unit, watched: Int = 0, signedIn: Boolean = false, backup: @Composable () -> Unit = {}, onForget: () -> Unit = {}) =
     GlassPage({
         Row(Modifier.padding(top = 12.dp, start = 4.dp), verticalAlignment = Alignment.CenterVertically) { IconButton(onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }; Text("Settings", style = MaterialTheme.typography.headlineLarge) }
     }) { top -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(pagePadding(top))) {
@@ -129,6 +131,9 @@ internal fun Settings(choices: Choices, onChange: (Choices.() -> Choices) -> Uni
                 Switched("Titles", "YouTube's own title stays in the video's details", choices.titles) { onChange { copy(titles = it) } }
                 Switched("Pictures", "A moment of the video instead of its thumbnail", choices.pictures) { onChange { copy(pictures = it) } }
                 Switched("Dislikes", "An estimate from Return YouTube Dislike, which is told which video you open", choices.dislikes) { onChange { copy(dislikes = it) } }
+            },
+            Group("Shorts", Icons.Rounded.Bolt, if (choices.shorts) "Shown" else "Hidden") {
+                Switched("Show Shorts", "Off hides their tab, and those on Home, in Subscriptions and next to videos. Search and channel pages still have them.", choices.shorts) { onChange { copy(shorts = it) } }
             },
         ))
         Section("Your videos", listOf(
@@ -156,6 +161,7 @@ internal fun Settings(choices: Choices, onChange: (Choices.() -> Choices) -> Uni
                 Quiet("Links from other apps can open here. Android asks you to allow that yourself: turn on \"Open supported links\" and add the addresses. If the YouTube app is installed, turn it off there first. Sharing a link to MB Tube always works.")
                 FilledTonalButton({ runCatching { context.startActivity(Intent(android.provider.Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS, "package:${context.packageName}".toUri())) } }) { Text("Open Android's settings") }
             },
+            Group("Backup", Icons.Rounded.SettingsBackupRestore, "Move to another phone, or keep a copy") { backup() },
             Group("Updates", Icons.Rounded.SystemUpdateAlt, updateLine(update, c), alert = update is UpdateState.Available || update is UpdateState.NeedsPermission || c.next != null) {
                 Under("MB Tube ${BuildConfig.VERSION_NAME}")
                 when (update) {

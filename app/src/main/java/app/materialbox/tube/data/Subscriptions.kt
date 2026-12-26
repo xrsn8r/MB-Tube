@@ -79,6 +79,8 @@ class Subscriptions(folder: File, private val youtube: YouTube, private val scop
     val state: StateFlow<NewsState> = _state
     private val pictured = HashSet<String>()
 
+    /** Those followed on this phone, also while someone is signed in. */
+    val own: List<Channel> get() = here.channels.state.value
     fun has(id: String) = channels.state.value.any { it.id == id }
 
     fun toggle(channel: Channel) {

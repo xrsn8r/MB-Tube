@@ -1,5 +1,10 @@
 package app.materialbox.tube.player
 
+import kotlinx.serialization.builtins.serializer
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.runtime.CompositionLocalProvider
 import android.app.Application
 import android.content.Context
 import androidx.activity.ComponentActivity
@@ -57,10 +62,12 @@ import java.util.function.BiFunction
 class PlayerTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
     private val context: Context = ApplicationProvider.getApplicationContext()
+    /** The channel a page names. */
+    private var maker: String? = null
     private val answers = BiFunction { call: String, asked: String ->
         val id = asked.substringAfter(":\"", "").substringBefore('"')
         when (call) {
-            "about" -> """{"ok":{"title":"Title $id","author":"Ivy Lane","upNext":{"video":"b","title":"Second"},"next":[{"items":[{"video":"a","title":"First"},{"video":"b","title":"Second"},{"video":"c","title":"Third"}]}],"chapters":[{"title":"Start","startMs":0}]}}"""
+            "about" -> """{"ok":{"title":"Title $id","author":"Ivy Lane",${maker?.let { "\"channelId\":\"$it\"," }.orEmpty()}"upNext":{"video":"b","title":"Second"},"next":[{"items":[{"video":"a","title":"First"},{"video":"b","title":"Second"},{"video":"c","title":"Third"}]}],"chapters":[{"title":"Start","startMs":0}]}}"""
             "video" -> """{"error":{"kind":"unplayable","message":"Not for sale in this test"}}"""
             else -> """{"error":{"kind":"unknown","message":"older core"}}"""
         }
@@ -70,11 +77,12 @@ class PlayerTest {
     private val youtube = YouTube { Core(CoreInfo(1, 1, "", "", ""), answers, Dispatchers.Unconfined) }
     private val playing = Playing(context, youtube, OkHttpClient(), prefs, scope, app.materialbox.tube.data.Downloads(java.io.File(context.filesDir, "downloads"), youtube, OkHttpClient(), scope, kotlinx.coroutines.flow.flowOf(true), { app.materialbox.tube.player.Streams() }))
     private var below = 0
+    private var haptics: HapticFeedback? = null
 
     private fun show() {
         rule.setContent { TubeTheme {
             Box(Modifier.fillMaxSize().clickable { below++ })
-            if (playing.state.collectAsState().value.item != null) PlayerHost(playing, prefs, app.materialbox.tube.data.Subscriptions(context.cacheDir, YouTube { error("not asked") }, CoroutineScope(SupervisorJob())), false, 16.dp, null, {})
+            CompositionLocalProvider(LocalHapticFeedback provides (haptics ?: LocalHapticFeedback.current)) { if (playing.state.collectAsState().value.item != null) PlayerHost(playing, prefs, app.materialbox.tube.data.Subscriptions(context.cacheDir, YouTube { error("not asked") }, CoroutineScope(SupervisorJob())), false, 16.dp, null, {}) }
         } }
         rule.runOnUiThread { playing.open(Item("a", title = "First")) }; settle()
     }
@@ -180,6 +188,36 @@ class PlayerTest {
         prefs.reached("x", 595_000, 600_000); assertNull("Finished", Prefs(context).watched.value["x"])
         repeat(Prefs.KEPT + 5) { prefs.reached("v$it", 60_000, 600_000, now = it.toLong()) }
         assertEquals(Prefs.KEPT, prefs.watched.value.size); assertNull(prefs.watched.value["v0"]); assertEquals(prefs.watched.value, Prefs(context).watched.value)
+    }
+
+    /** A speed belongs to the channel it was picked for, also when that's only known later. */
+    @Test fun eachChannelHasItsSpeed() {
+        val file = java.io.File(context.filesDir, "speeds.json"); val form = kotlinx.serialization.builtins.MapSerializer(String.serializer(), Float.serializer())
+        fun kept() = app.materialbox.tube.data.Kept(file, form, emptyMap(), scope)
+        val ivy = "UC" + "i".repeat(22); val pier = "UC" + "p".repeat(22); val speeds = kept(); playing.speeds = speeds
+        fun plays(x: Float) { assertEquals(x, playing.state.value.speed); assertEquals(x, playing.player.value!!.playbackParameters.speed) }
+        show(); fun open(v: String, by: String?, live: Boolean = false) { rule.runOnUiThread { playing.open(Item(v, channel = by, title = v, live = live)) }; settle() }
+        open("i1", ivy); plays(1f); rule.runOnUiThread { playing.speed(1.5f) }; plays(1.5f)
+        open("p1", pier); plays(1f); open("i2", ivy); plays(1.5f); open("i3", ivy, live = true); plays(1f)
+        // Its page tells the channel. A speed that was picked before that counts too.
+        maker = ivy; open("later", null); plays(1.5f)
+        maker = null; open("unknown", null); plays(1f); rule.runOnUiThread { playing.speed(2f) }; plays(2f); assertEquals(mapOf(ivy to 1.5f), speeds.state.value)
+        // Held down it's fast for a moment, and then the channel's own again.
+        open("i4", ivy); rule.runOnUiThread { playing.hurry(true) }; assertEquals(2f, playing.player.value!!.playbackParameters.speed); rule.runOnUiThread { playing.hurry(false) }; plays(1.5f)
+        rule.waitUntil(5_000) { kept().state.value == mapOf(ivy to 1.5f) }
+        rule.runOnUiThread { playing.speed(1f) }; assertTrue(speeds.state.value.isEmpty())
+    }
+
+    @Test fun holdingIsFeltAndSeen() {
+        val felt = ArrayList<HapticFeedbackType>()
+        haptics = object : HapticFeedback { override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) { felt += hapticFeedbackType } }
+        show(); rule.runOnUiThread { playing.speed(1.25f) }
+        rule.onRoot().performTouchInput { down(Offset(width * 0.3f, height * 0.06f)); advanceEventTime(900) }; settle()
+        assertEquals(listOf(HapticFeedbackType.LongPress), felt); assertEquals(2f, playing.player.value!!.playbackParameters.speed); rule.onNodeWithText("2\u00d7 speed").assertExists()
+        rule.onRoot().performTouchInput { up() }; settle()
+        assertEquals(listOf(HapticFeedbackType.LongPress, HapticFeedbackType.GestureEnd), felt); assertEquals(1.25f, playing.player.value!!.playbackParameters.speed); rule.onNodeWithText("2\u00d7 speed").assertDoesNotExist()
+        // A tap isn't a hold.
+        tap(0.3f, 0.06f); assertEquals(2, felt.size)
     }
 
     @Test fun sizesAreNamedLikeOnYouTube() {
