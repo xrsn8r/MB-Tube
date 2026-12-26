@@ -14,6 +14,10 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
 import app.materialbox.tube.core.Core
@@ -70,6 +74,19 @@ class AppTest {
     @org.junit.After fun stop() = rule.runOnUiThread { container.playing.close() }
 
     private fun wait(text: String) = rule.waitUntilAtLeastOneExists(hasText(text), 5_000)
+
+    @Test fun theBarMakesRoomWhileScrolling() {
+        rule.setContent { CompositionLocalProvider(LocalAppContainer provides container) { TubeTheme { AppRoot() } } }
+        wait("Video popular news"); rule.onNodeWithText("Video popular news").performClick(); wait("Chapters")
+        rule.onAllNodes(hasContentDescription("Minimise"))[0].performClick(); rule.waitUntilAtLeastOneExists(hasContentDescription("Close player"), 5_000); shoot("bar")
+        val list = rule.onAllNodes(androidx.compose.ui.test.hasScrollToIndexAction()).onLast()
+        list.performTouchInput { swipeUp(bottom * 0.7f, bottom * 0.3f) }; rule.waitUntilAtLeastOneExists(hasContentDescription("Show tabs"), 5_000)
+        // Between the two buttons there's only room for play.
+        shoot("bar-small"); assertTrue(rule.onAllNodes(hasContentDescription("Close player")).fetchSemanticsNodes().isEmpty())
+        rule.onNodeWithContentDescription("Show tabs").performClick(); rule.waitUntilDoesNotExist(hasContentDescription("Show tabs"), 5_000); rule.onNodeWithContentDescription("Subscriptions").assertExists()
+        list.performTouchInput { swipeUp(bottom * 0.7f, bottom * 0.3f) }; rule.waitUntilAtLeastOneExists(hasContentDescription("Show tabs"), 5_000)
+        list.performTouchInput { swipeDown(bottom * 0.3f, bottom * 0.5f) }; rule.waitUntilDoesNotExist(hasContentDescription("Show tabs"), 5_000)
+    }
 
     @Test fun choosesInASheet() {
         rule.setContent { CompositionLocalProvider(LocalAppContainer provides container) { TubeTheme { AppRoot() } } }

@@ -18,6 +18,8 @@ data class Item(
     val durationMs: Long = 0, val live: Boolean = false, val short: Boolean = false, val watched: Int = -1,
     /** When it came out, if YouTube told it exactly. */
     val published: Long? = null,
+    /** How to open a followed channel when YouTube doesn't say which one it is. */
+    val key: String? = null, /** A followed channel with something new. */ val fresh: Boolean = false,
 )
 
 /** [list] is there when it goes on. */
@@ -30,6 +32,10 @@ data class About(
     val channelId: String? = null, val views: String? = null, val published: String? = null, val likes: String? = null, val subscribers: String? = null, val next: List<Group> = emptyList(),
     /** 1 for a like, 2 for a dislike. */
     val liked: Int = 0,
+    /** Whether the account follows the channel. Only a yes is certain. */
+    val subscribed: Boolean = false,
+    /** Where its comments start; null when it has none. */
+    val comments: String? = null,
     val upNext: Item? = null, val chapters: List<Chapter> = emptyList(),
 )
 
@@ -56,6 +62,11 @@ data class Account(val name: String = "YouTube", val about: String? = null, val 
 /** A playlist a video can be put in; [on] when it's in there. */
 @Serializable data class Save(val id: String, val title: String = "Playlist", val on: Boolean = false)
 
+/** [replies] is written out, such as "12 replies"; they're at [list]. */
+@Serializable
+data class Comment(val id: String? = null, val author: String? = null, val image: String? = null, val text: String = "", val date: String? = null, val likes: String? = null, val replies: String? = null, val list: String? = null)
+@Serializable data class CommentPage(val items: List<Comment> = emptyList(), val next: String? = null)
+
 /** YouTube, as the core tells it. */
 class YouTube(private val core: suspend () -> Core) {
     suspend fun search(text: String): List<Group> = ask("search", ListSerializer(Group.serializer()), "text" to JsonPrimitive(text))
@@ -74,6 +85,9 @@ class YouTube(private val core: suspend () -> Core) {
     suspend fun feed(channels: List<String>): Group = ask("feed", Group.serializer(), "channels" to JsonArray(channels.map(::JsonPrimitive)))
     /** A channel's picture and how many follow it, which its own page doesn't tell. */
     suspend fun card(id: String, title: String): Item? = search(title).flatMap { it.items }.firstOrNull { it.video == null && it.channel == id }
+
+    suspend fun comments(key: String): CommentPage = ask("comments", CommentPage.serializer(), "key" to JsonPrimitive(key))
+    suspend fun page(key: String): Group = ask("page", Group.serializer(), "key" to JsonPrimitive(key))
 
     // The rest needs an account.
 

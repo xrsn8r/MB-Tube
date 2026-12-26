@@ -62,6 +62,27 @@ class EntryTest {
         ask("stopSignIn"); assertTrue(!ask("signing").getJSONObject("ok").getBoolean("waiting"))
     }
 
+    @Test fun findsTheChannelInAPageKey() {
+        val id = "UC" + "aB3_-xYz".repeat(3).take(22)
+        fun pack(field: Int, text: String) = String(charArrayOf(field.toChar(), text.length.toChar()), 0, 2) + text
+        fun wrap(s: String) = java.util.Base64.getUrlEncoder().encodeToString(s.toByteArray(Charsets.ISO_8859_1))
+        val inner = wrap(pack(0x12, id) + "\u0001"); val outer = java.net.URLEncoder.encode(wrap("\u00e2\u00a9" + pack(0x12, "FEsubscriptions") + pack(0x1a, java.net.URLEncoder.encode(inner, "UTF-8"))), "UTF-8")
+        assertEquals(id, channelIn(inner)); assertEquals(id, channelIn(outer))
+        assertEquals(null, channelIn(wrap(pack(0x12, "FEsubscriptions")))); assertEquals(null, channelIn("not a key!"))
+    }
+
+    @Test fun readsComments() {
+        assumeTrue(System.getenv("MB_LIVE") != null)
+        fun <T> away(what: () -> T): T { val f = java.util.concurrent.CompletableFuture.supplyAsync(what); while (!f.isDone) { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); Thread.sleep(20) }; return f.get() }
+        val first = away { ask("comments", "key" to ask("about", "id" to "aircAruvnKk").getJSONObject("ok").getString("comments")) }.getJSONObject("ok")
+        val all = first.getJSONArray("items").let { i -> (0 until i.length()).map(i::getJSONObject) }
+        println("COMMENTS ${all.size} next ${first.has("next")}"); all.take(3).forEach { println("COMMENTS " + JSONObject(it.toString()).apply { put("text", getString("text").take(40)); if (has("list")) put("list", "yes"); put("id", "x"); put("image", optString("image").take(30)); remove("author") }) }
+        assertTrue(all.size > 3)
+        val more = away { ask("comments", "key" to first.getString("next")) }.getJSONObject("ok").getJSONArray("items").length()
+        val replies = away { ask("comments", "key" to all.first { it.has("list") && it.optString("replies").isNotEmpty() }.getString("list")) }.getJSONObject("ok")
+        println("COMMENTS more $more replies ${replies.getJSONArray("items").length()} next ${replies.has("next")}"); assertTrue(more > 0 && replies.getJSONArray("items").length() > 0)
+    }
+
     @Test fun findsPagesOnYouTube() {
         assumeTrue(System.getenv("MB_LIVE") != null)
         fun tell(call: String, vararg a: Pair<String, Any>) {

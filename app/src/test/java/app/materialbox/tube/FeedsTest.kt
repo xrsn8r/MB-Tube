@@ -121,6 +121,38 @@ class FeedsTest {
         me.value = null; s.changed(); waitFor { s.all.value.map { it.id } == listOf(one) }; assertTrue(s.news.value.videos.isEmpty())
     }
 
+    @Test fun newOnesAreMarkedUntilTheyreOpened() {
+        val now = System.currentTimeMillis(); val day = 86_400_000L; val a = Channel(one, "A"); val b = Channel(two, "B")
+        val videos = listOf(Item("n", channel = one, title = "", published = now - day), Item("o", channel = one, title = "", published = now - 9 * day), Item("p", channel = two, title = "", published = now - 5 * day))
+        assertEquals(setOf(one), Subscriptions.fresh(listOf(a, b), videos)); assertEquals("YouTube knows better", setOf(two), Subscriptions.fresh(listOf(a.copy(fresh = false), b.copy(fresh = true)), videos))
+        assertEquals(setOf(one), Subscriptions.unseen(setOf(one), videos, mapOf(one to "o"))); assertTrue(Subscriptions.unseen(setOf(one), videos, mapOf(one to "n")).isEmpty())
+    }
+
+    @Test fun knowsWhatIsFromToday() {
+        fun today(about: String) = with(app.materialbox.tube.data.Kind.TODAY) { has(Item("x", title = "", about = about)) }
+        assertTrue(today("Ivy Lane • 1.2K views • 3 hours ago") && today("Ivy Lane • 12h ago") && today("Ivy Lane • 5 minutes ago"))
+        assertTrue(!today("Ivy Lane • 1 day ago") && !today("Ivy Lane • 3 months ago") && !today("Ivy Lane • 2mo ago") && !today("Ivy Lane"))
+    }
+
+    @Test fun commentsGoOnAndCanBeTriedAgain() = runTest {
+        var on = true
+        val c = app.materialbox.tube.data.Comments(youtube { _, k -> if (!on) offline else if (k == "k") """{"ok":{"items":[{"id":"1","text":"a"},{"id":"2","text":"b"}],"next":"n"}}""" else """{"ok":{"items":[{"id":"2","text":"b"},{"id":"3","text":"c"}]}}""" }, backgroundScope, "k")
+        c.start(); waitFor { c.state.value.comments.size == 2 }; on = false; c.more(); waitFor { c.state.value.trouble != null }; assertEquals(2, c.state.value.comments.size)
+        on = true; c.more(); waitFor { c.state.value.comments.map { it.id } == listOf("1", "2", "3") }; assertTrue(!c.state.value.more)
+    }
+
+    @Test fun aChannelIsRecognisedOnceItsPageWasOpened() = runTest {
+        val me = kotlinx.coroutines.flow.MutableStateFlow<Account?>(Account("Alex", on = true))
+        val s = Subscriptions(java.nio.file.Files.createTempDirectory("tube").toFile(), youtube { call, _ -> when (call) {
+            "subscriptions" -> """{"ok":{"items":[{"video":"s1","channel":"$one","title":"T","about":"Ivy Lane • 1K views • 1 day ago"}]}}"""
+            else -> """{"ok":{"items":[{"key":"k1","title":"Ivy Lane","fresh":true},{"key":"k2","title":"Paper Harbour"}]}}"""
+        } }, backgroundScope, me)
+        s.changed(); waitFor { s.all.value.map { it.id } == listOf(one, "k2") }; assertEquals(true, s.all.value[0].fresh); assertTrue(!s.all.value[1].known)
+        waitFor { !s.state.value.loading }; s.learn(Channel(two, "Paper Harbour")); waitFor { s.all.value.map { it.id } == listOf(one, two) }
+        // And it stays known when the list is asked for again.
+        s.refresh(true); waitFor { s.state.value.loading }; waitFor { !s.state.value.loading }; assertEquals(listOf(one, two), s.all.value.map { it.id })
+    }
+
     @Test fun historyIsToldNowAndThen() = runTest {
         var on = true; val w = Watching(youtube { _, _ -> """{"ok":true}""" }, backgroundScope) { on }
         w.reached("a", 15_000); w.reached("a", 30_000); w.reached("b", 12_000); waitFor { synchronized(asked) { asked.size == 2 } }

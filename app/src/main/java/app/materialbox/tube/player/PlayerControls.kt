@@ -236,14 +236,14 @@ internal fun NextCard(next: Item, countdown: Int, onPlay: () -> Unit, onStay: ()
 
 /** The words and buttons beside the small picture at the bottom of the app, fading in as it shrinks. */
 @Composable
-internal fun BoxScope.MiniBar(s: PlayState, at: Long, /** 0 above the page, 1 when small. */ progress: Float, videoWidth: Dp, onToggle: () -> Unit, onClose: () -> Unit) = CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+internal fun BoxScope.MiniBar(s: PlayState, at: Long, /** 0 above the page, 1 when small. */ progress: Float, videoWidth: Dp, onToggle: () -> Unit, /** Null when there is no room for the button; a swipe closes it too. */ onClose: (() -> Unit)?) = CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
     Row(Modifier.fillMaxSize().padding(start = videoWidth + 12.dp, end = 4.dp).graphicsLayer { alpha = ((progress - 0.5f) * 2f).coerceIn(0f, 1f) }, verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(s.about?.title ?: s.item?.title.orEmpty(), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             (s.about?.author ?: s.video?.author)?.let { Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
         IconButton(onToggle) { Icon(if (s.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (s.playing) "Pause" else "Play") }
-        IconButton(onClose) { Icon(Icons.Rounded.Close, "Close player") }
+        if (onClose != null) IconButton(onClose) { Icon(Icons.Rounded.Close, "Close player") }
     }
     if (s.lengthMs > 0) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth((at.toFloat() / s.lengthMs).coerceIn(0f, 1f)).height(2.dp).graphicsLayer { alpha = progress }.background(MaterialTheme.colorScheme.primary))
 }

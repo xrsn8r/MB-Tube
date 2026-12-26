@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
@@ -73,25 +74,47 @@ internal val NavBarSpace = NavBarControlHeight + 12.dp
 
 internal val Tabs = listOf(NavBarItem("Home", Icons.Outlined.Home, Icons.Rounded.Home), NavBarItem("Subscriptions", Icons.Outlined.Subscriptions, Icons.Rounded.Subscriptions), NavBarItem("You", Icons.Outlined.AccountCircle, Icons.Rounded.AccountCircle))
 
-/** MaterialBox's floating bar: a pill with the tabs, and search in a circle of its own. [selected] is the tab, [Tabs]' size for search, or -1. */
+/** The room at each side of a small player that sits between the [compact][FloatingNavBar] bar's two buttons. */
+internal val NavBarCompactInset = 16.dp + NavBarControlHeight + 12.dp
+
+/**
+ * MaterialBox's floating bar: a pill with the tabs, and search in a circle of its own. [selected] is the tab, [Tabs]' size
+ * for search, or -1. When [compact] the pill shrinks to one button that brings the tabs back, or leads to the [last] tab
+ * when none is open.
+ */
 @Composable
-internal fun FloatingNavBar(selected: Int, onSelect: (Int) -> Unit, haze: HazeState, modifier: Modifier = Modifier) =
-    Row(modifier.navigationBarsPadding().padding(horizontal = 16.dp).padding(bottom = 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-        SwipeablePill(Tabs, if (selected < Tabs.size) selected else -1, onSelect, haze, Modifier.weight(1f))
-        val searching = selected == Tabs.size
-        val back by animateColorAsState(if (searching) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent, MaterialTheme.motionScheme.defaultEffectsSpec(), label = "search")
-        Box(
-            Modifier.size(NavBarControlHeight).frosted(haze).padding(6.dp).clip(CircleShape).background(back).clickable(role = Role.Tab) { onSelect(Tabs.size) }.semantics { contentDescription = "Search"; this.selected = searching },
-            Alignment.Center,
-        ) { Icon(Icons.Rounded.Search, null, tint = if (searching) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant) }
+internal fun FloatingNavBar(selected: Int, onSelect: (Int) -> Unit, haze: HazeState, modifier: Modifier = Modifier, compact: Boolean = false, last: Int = 0, onExpand: () -> Unit = {}) {
+    val p by animateFloatAsState(if (compact) 1f else 0f, MaterialTheme.motionScheme.defaultSpatialSpec(), label = "compact")
+    BoxWithConstraints(modifier.navigationBarsPadding().padding(horizontal = 16.dp).padding(bottom = 12.dp)) {
+        val pill = maxWidth - NavBarControlHeight - 12.dp
+        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+            Box(Modifier.width(pill + (NavBarControlHeight - pill) * p)) {
+                if (p < 1f) SwipeablePill(Tabs, if (selected < Tabs.size) selected else -1, onSelect, haze, Modifier.fillMaxWidth().graphicsLayer { alpha = (1f - p * 2f).coerceIn(0f, 1f) })
+                if (p > 0f) {
+                    val open = Tabs.getOrNull(selected)
+                    RoundButton(if (open != null) "Show tabs" else Tabs[last].label, open?.selectedIcon ?: Tabs[last].icon, open != null, haze, Modifier.fillMaxWidth().graphicsLayer { alpha = (p * 2f - 1f).coerceIn(0f, 1f) }) { if (open != null) onExpand() else onSelect(last) }
+                }
+            }
+            RoundButton("Search", Icons.Rounded.Search, selected == Tabs.size, haze, Modifier.width(NavBarControlHeight)) { onSelect(Tabs.size) }
+        }
     }
+}
+
+@Composable
+private fun RoundButton(label: String, icon: ImageVector, on: Boolean, haze: HazeState, modifier: Modifier, onClick: () -> Unit) {
+    val back by animateColorAsState(if (on) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent, MaterialTheme.motionScheme.defaultEffectsSpec(), label = "back")
+    Box(
+        modifier.height(NavBarControlHeight).frosted(haze).padding(6.dp).clip(CircleShape).background(back).clickable(role = Role.Tab, onClick = onClick).semantics { contentDescription = label; selected = on },
+        Alignment.Center,
+    ) { Icon(icon, null, tint = if (on) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant) }
+}
 
 /** Glass on Android 16 and later, a see-through surface before that and in Battery Saver. */
 @Composable
 private fun Modifier.frosted(haze: HazeState): Modifier {
     val tint = MaterialTheme.colorScheme.surfaceContainerHigh; val base = clip(CircleShape)
     return (if (Build.VERSION.SDK_INT >= 36 && !rememberPowerSave()) base.hazeBlur(HazeInput.Sources(haze), HazeMaterials.thin(tint)) else base.background(tint.copy(alpha = 0.94f)))
-        .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), CircleShape)
+        .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.22f), CircleShape)
 }
 
 /**

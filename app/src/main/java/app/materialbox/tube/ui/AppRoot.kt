@@ -10,12 +10,21 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -39,6 +48,7 @@ import kotlinx.serialization.Serializable
 @Serializable data object SubscriptionsRoute
 @Serializable data object SearchRoute
 @Serializable data object YouRoute
+@Serializable data object ChannelsRoute
 /** A playlist, or the history when there's no [id]. */
 @Serializable data class ListRoute(val title: String, val id: String? = null)
 @Serializable data object SettingsRoute
@@ -57,13 +67,21 @@ private fun BoxScope.Pages() {
     val here = nav.currentBackStackEntryAsState().value?.destination
     val tab = when { here == null || here.hasRoute<HomeRoute>() -> 0; here.hasRoute<SubscriptionsRoute>() -> 1; here.hasRoute<YouRoute>() -> 2; here.hasRoute<SearchRoute>() -> 3; else -> -1 }
     val bar = if (here?.hasRoute<SettingsRoute>() == true) 0.dp else NavBarSpace
+    // Scrolling down makes room: the tabs shrink to one button and the small player moves in beside it. Scrolling up brings them back.
+    var small by remember { mutableStateOf(false) }; var last by rememberSaveable { mutableIntStateOf(0) }
+    LaunchedEffect(here?.route) { small = false; if (tab in Tabs.indices) last = tab }
+    val shrink = remember { object : NestedScrollConnection {
+        override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset { if (available.y < -6f) small = true else if (available.y > 6f) small = false; return Offset.Zero }
+    } }
+    val compact = small && bar > 0.dp
     val play = { v: Item -> focus.clearFocus(); container.playing.open(v) }
     val channel = { c: Channel -> focus.clearFocus(); nav.navigate(ChannelRoute(c.id, c.title, c.image)) { launchSingleTop = true } }
     CompositionLocalProvider(LocalBottomSpace provides bar + if (open) MiniHeight + 12.dp else 0.dp) {
-        Box(Modifier.fillMaxSize().hazeSource(haze).background(MaterialTheme.colorScheme.background)) {
+        Box(Modifier.fillMaxSize().nestedScroll(shrink).hazeSource(haze).background(MaterialTheme.colorScheme.background)) {
             NavHost(nav, HomeRoute) {
                 composable<HomeRoute> { HomeScreen(play, onSettings = { nav.navigate(SettingsRoute) { launchSingleTop = true } }) }
-                composable<SubscriptionsRoute> { SubscriptionsScreen(play, channel) }
+                composable<SubscriptionsRoute> { SubscriptionsScreen(play, channel, onAll = { nav.navigate(ChannelsRoute) { launchSingleTop = true } }) }
+                composable<ChannelsRoute> { ChannelsScreen(channel, onBack = { nav.popBackStack() }) }
                 composable<SearchRoute> { SearchScreen(play, channel) }
                 composable<YouRoute> { YouScreen(play, onList = { title, id -> nav.navigate(ListRoute(title, id)) { launchSingleTop = true } }) }
                 composable<ListRoute> { e -> val r = e.toRoute<ListRoute>(); ListScreen(r.title, r.id, play, onBack = { nav.popBackStack() }) }
@@ -76,6 +94,6 @@ private fun BoxScope.Pages() {
         focus.clearFocus()
         // Each tab stays as it was left. The one that's open goes back to its start.
         nav.navigate(when (to) { 0 -> HomeRoute; 1 -> SubscriptionsRoute; 2 -> YouRoute; else -> SearchRoute }) { popUpTo(nav.graph.findStartDestination().id) { saveState = true }; launchSingleTop = true; restoreState = true }
-    }, haze, Modifier.align(Alignment.BottomCenter))
-    if (open) PlayerHost(container.playing, container.prefs, container.subscriptions, signedIn = container.accounts.me.collectAsStateWithLifecycle().value != null, miniBottom = 12.dp + bar + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(), behind = haze, onChannel = channel)
+    }, haze, Modifier.align(Alignment.BottomCenter), compact, last, onExpand = { small = false })
+    if (open) PlayerHost(container.playing, container.prefs, container.subscriptions, signedIn = container.accounts.me.collectAsStateWithLifecycle().value != null, miniSide = if (compact) NavBarCompactInset else 12.dp, miniBottom = 12.dp + (if (compact) 0.dp else bar) + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(), behind = haze, onChannel = channel)
 }

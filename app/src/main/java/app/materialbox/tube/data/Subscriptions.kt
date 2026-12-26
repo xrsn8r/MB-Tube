@@ -8,23 +8,30 @@ import java.io.File
 import java.io.InputStream
 import java.util.zip.ZipInputStream
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.async
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
 @Serializable
-data class Channel(val id: String, val title: String, val image: String? = null)
+data class Channel(
+    /** YouTube's id, or for some of an account's channels the key to their page, until the id is known. */
+    val id: String, val title: String, val image: String? = null,
+    /** Whether YouTube says there's something new; null when it isn't asked. */
+    val fresh: Boolean? = null,
+) { val known get() = Subscriptions.ID.matches(id) }
 
 @Serializable
 data class News(val at: Long = 0, val videos: List<Item> = emptyList())
@@ -50,6 +57,17 @@ class Subscriptions(folder: File, private val youtube: YouTube, private val scop
     /** Where YouTube's own list goes on. Only the running core knows it. */
     private var further: String? = null
     private var job: Job? = null
+    private val opened = Kept(File(folder, "seen.json"), MapSerializer(String.serializer(), String.serializer()), emptyMap(), scope)
+    /** The newest video of a channel when its page was last opened. */
+    val seen: StateFlow<Map<String, String>> = opened.state
+
+    fun saw(id: String) = opened.change { it + (id to newest(id, kept.state.value.videos)?.video.orEmpty()) }
+
+    /** A page told more about a channel that the account follows, such as its real id. */
+    fun learn(c: Channel) {
+        if (me.value == null || !c.known || has(c.id)) return
+        theirs.channels.change { l -> if (l.any { !it.known && it.title == c.title }) l.map { if (!it.known && it.title == c.title) it.copy(id = c.id) else it } else listOf(c) + l }
+    }
 
     /** Someone else is signed in now, or nobody. */
     fun changed() {
@@ -66,7 +84,7 @@ class Subscriptions(folder: File, private val youtube: YouTube, private val scop
     fun toggle(channel: Channel) {
         if (me.value != null) {
             val on = !has(channel.id)
-            fun mark(on: Boolean) = theirs.channels.change { l -> if (on) (l + channel).distinctBy { it.id }.sortedBy { it.title.lowercase() } else l.filter { it.id != channel.id } }
+            fun mark(on: Boolean) = theirs.channels.change { l -> if (on) (listOf(channel) + l).distinctBy { it.id } else l.filter { it.id != channel.id } }
             mark(on)
             scope.launch { attempt { youtube.subscribe(channel.id, on) }.onFailure { mark(!on) } }
             return
@@ -103,7 +121,10 @@ class Subscriptions(folder: File, private val youtube: YouTube, private val scop
         val follows = async { attempt { youtube.channels() } }
         val new = youtube.subscriptions(); further = new.list
         theirs.news.change { News(System.currentTimeMillis(), new.playable().distinctBy { it.video }) }
-        follows.await().onSuccess { g -> theirs.channels.change { g.items.filter { i -> i.channel?.let(ID::matches) == true }.map { Channel(it.channel!!, it.title, it.image) }.distinctBy { it.id } } }
+        follows.await().onSuccess { g -> theirs.channels.change { old ->
+            val ids = (old.filter { it.known }.map { it.title to it.id } + new.items.mapNotNull { i -> i.channel?.takeIf(ID::matches)?.let { i.about?.substringBefore(" \u2022")?.trim().orEmpty() to it } }).toMap()
+            g.items.mapNotNull { i -> (i.channel?.takeIf(ID::matches) ?: ids[i.title] ?: i.key)?.let { Channel(it, i.title, i.image, i.fresh) } }.distinctBy { it.id }
+        } }
     }
 
     fun more() {
@@ -128,6 +149,15 @@ class Subscriptions(folder: File, private val youtube: YouTube, private val scop
     companion object {
         private const val GROUP = 40
 
+        private fun newest(id: String, videos: List<Item>) = videos.firstOrNull { it.channel == id }
+
+        /** Those with something new since their page was opened. Without an account, new means from the last three days. */
+        fun fresh(channels: List<Channel>, videos: List<Item>, now: Long = System.currentTimeMillis()): kotlin.collections.Set<String> {
+            val newest = videos.asReversed().associateBy { it.channel }
+            return channels.filter { c -> c.fresh ?: ((newest[c.id]?.published ?: 0) > now - 3 * 86_400_000L) }.mapTo(HashSet()) { it.id }
+        }
+        fun unseen(fresh: kotlin.collections.Set<String>, videos: List<Item>, seen: Map<String, String>): kotlin.collections.Set<String> = fresh.filterTo(HashSet()) { id -> seen[id].let { it == null || it != newest(id, videos)?.video.orEmpty() } }
+
         /** A channel that gave no answer this time keeps what it had. */
         fun merge(old: List<Item>, new: List<Item>): List<Item> {
             val answered = new.mapTo(HashSet()) { it.channel }
@@ -147,7 +177,7 @@ class Subscriptions(folder: File, private val youtube: YouTube, private val scop
             return out.toString("UTF-8")
         }
 
-        private val ID = Regex("UC[\\w-]{22}")
+        internal val ID = Regex("UC[\\w-]{22}")
         fun parse(text: String): List<Channel> = (if (text.trimStart('\uFEFF', ' ', '\n', '\r').startsWith("{")) runCatching {
             Core.json.parseToJsonElement(text.trimStart('\uFEFF')).jsonObject["subscriptions"]!!.jsonArray.mapNotNull { s ->
                 val o = s.jsonObject; val id = ID.find(o["url"]?.jsonPrimitive?.content.orEmpty())?.value ?: return@mapNotNull null

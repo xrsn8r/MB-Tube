@@ -39,6 +39,7 @@ import app.materialbox.tube.data.Group
 import app.materialbox.tube.data.GroupPages
 import app.materialbox.tube.data.Item
 import app.materialbox.tube.data.Prefs
+import app.materialbox.tube.data.Subscriptions
 import app.materialbox.tube.data.line
 import app.materialbox.tube.data.playable
 import app.materialbox.tube.data.trouble
@@ -46,7 +47,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
-data class ChannelState(val card: Item? = null, val parts: List<Group> = emptyList(), val loading: Boolean = true, val trouble: String? = null)
+data class ChannelState(/** Null until it's known. */ val id: String? = null, val card: Item? = null, val parts: List<Group> = emptyList(), val loading: Boolean = true, val trouble: String? = null)
 
 class ChannelModel(private val app: AppContainer, private val channel: Channel) : ViewModel() {
     private val _state = MutableStateFlow(ChannelState())
@@ -57,14 +58,19 @@ class ChannelModel(private val app: AppContainer, private val channel: Channel) 
     fun load() {
         _state.value = _state.value.copy(loading = true, trouble = null)
         viewModelScope.launch {
-            attempt { app.youtube.channel(channel.id) }.fold(
+            // Its page tells which channel it is.
+            val page = if (channel.known) null else attempt { app.youtube.page(channel.id) }.getOrElse { _state.value = _state.value.copy(loading = false, trouble = trouble(it)); return@launch }
+            val id = if (channel.known) channel.id else page!!.items.firstNotNullOfOrNull { i -> i.channel?.takeIf(Subscriptions.ID::matches) }
+            _state.value = _state.value.copy(id = id)
+            if (id != null) { if (!channel.known) app.subscriptions.learn(channel.copy(id = id)); app.subscriptions.saw(id); launch { card(id) } } else app.subscriptions.saw(channel.id)
+            attempt { if (id == null) listOf(page!!.copy(title = "Videos")) else app.youtube.channel(id) }.fold(
                 // Only parts with videos in them can be shown.
                 { all -> val parts = all.filter { it.playable().isNotEmpty() && !it.title.isNullOrBlank() }.distinctBy { it.title }; _state.value = _state.value.copy(parts = parts, loading = false, trouble = if (parts.isEmpty()) "There are no videos here" else null) },
                 { _state.value = _state.value.copy(loading = false, trouble = trouble(it)) },
             )
         }
-        viewModelScope.launch { attempt { app.youtube.card(channel.id, channel.title) }.getOrNull()?.let { c -> _state.value = _state.value.copy(card = c); c.image?.let { app.subscriptions.picture(channel.id, it) } } }
     }
+    private suspend fun card(id: String) { attempt { app.youtube.card(id, channel.title) }.getOrNull()?.let { c -> _state.value = _state.value.copy(card = c); c.image?.let { app.subscriptions.picture(id, it) } } }
     fun of(part: Group) = streams.getOrPut(part.title) { Stream(viewModelScope) { GroupPages(app.youtube) { listOf(part) } } }
 }
 
@@ -75,8 +81,8 @@ fun ChannelScreen(channel: Channel, onVideo: (Item) -> Unit, onBack: () -> Unit)
     var part by rememberSaveable { mutableIntStateOf(0) }
     val stream = s.parts.getOrNull(part)?.let(model::of); val videos = stream?.state?.collectAsStateWithLifecycle()?.value ?: StreamState(loading = true)
     LaunchedEffect(stream) { stream?.start() }
-    val whole = channel.copy(image = channel.image ?: s.card?.image)
-    ChannelPage(whole, s, part, videos, following.any { it.id == channel.id }, watched, { container.subscriptions.toggle(whole) }, { part = it }, { stream?.more() }, model::load, onVideo, onBack)
+    val whole = channel.copy(id = s.id ?: channel.id, image = channel.image ?: s.card?.image)
+    ChannelPage(whole, s, part, videos, following.any { it.id == whole.id }, watched, { container.subscriptions.toggle(whole) }, { part = it }, { stream?.more() }, model::load, onVideo, onBack)
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -89,7 +95,7 @@ internal fun ChannelPage(channel: Channel, s: ChannelState, part: Int, videos: S
             Text(channel.title, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
             s.card?.line()?.let { Text(it.substringAfter(" · "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
-        FollowButton(following, onFollow)
+        if (channel.known) FollowButton(following, onFollow)
     }
     if (s.parts.size > 1) Picks(s.parts.map { it.title!! }, part, onPart)
 }) { top ->

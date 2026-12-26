@@ -63,8 +63,8 @@ import androidx.compose.ui.unit.coerceAtMost
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.materialbox.tube.data.Leaving
 import app.materialbox.tube.data.Channel
+import app.materialbox.tube.data.Leaving
 import app.materialbox.tube.data.Prefs
 import app.materialbox.tube.data.Subscriptions
 import app.materialbox.tube.ui.Problem
@@ -77,8 +77,8 @@ import dev.chrisbanes.haze.blur.hazeBlur
 import dev.chrisbanes.haze.blur.materials.HazeMaterials
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
-import kotlinx.coroutines.delay
 import kotlin.math.abs
+import kotlinx.coroutines.delay
 
 internal val MiniHeight = 64.dp
 
@@ -88,11 +88,12 @@ internal val MiniHeight = 64.dp
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun PlayerHost(playing: Playing, prefs: Prefs, subscriptions: Subscriptions, signedIn: Boolean = false, /** Space to keep under the small player. */ miniBottom: Dp, /** The app behind it, to blur. */ behind: HazeState?, onChannel: (Channel) -> Unit) {
+internal fun PlayerHost(playing: Playing, prefs: Prefs, subscriptions: Subscriptions, signedIn: Boolean = false, /** Space to keep under the small player. */ miniBottom: Dp, /** The app behind it, to blur. */ behind: HazeState?, onChannel: (Channel) -> Unit, /** Space to keep beside the small player. */ miniSide: Dp = 12.dp) {
     val s by playing.state.collectAsStateWithLifecycle(); val at by playing.at.collectAsStateWithLifecycle()
     val player by playing.player.collectAsStateWithLifecycle(); val c by prefs.choices.collectAsStateWithLifecycle(); val watched by prefs.watched.collectAsStateWithLifecycle()
     val followed by subscriptions.all.collectAsStateWithLifecycle()
     val maker = remember(s.about) { s.about?.run { channelId?.let { Channel(it, author.orEmpty(), authorImage) } } }
+    val comments = remember(s.item?.video, s.about?.comments) { s.about?.comments?.let(playing::comments) }; var reading by remember(comments) { mutableStateOf(false) }
     val activity = LocalActivity.current as ComponentActivity
     val ui = remember { PlayerUi() }
     val motion = rememberPlayerMotion(PlayerMode.WATCH, ui, activity.isInPictureInPictureMode, rising = s.video == null)
@@ -111,6 +112,7 @@ internal fun PlayerHost(playing: Playing, prefs: Prefs, subscriptions: Subscript
     PlayerWindow(activity, motion, keepAwake = s.playing, upright = upright)
     PauseWhenPipCloses(activity, playing)
     BackHandler(enabled = !motion.inPip && motion.mode != PlayerMode.MINI) { motion.back() }
+    BackHandler(enabled = reading && !motion.inPip && motion.mode == PlayerMode.WATCH) { reading = false }
 
     LaunchedEffect(playing) { playing.notices.collect { ui.toast = it } }
     LaunchedEffect(ui.toast) { if (ui.toast != null) { delay(2_000); ui.toast = null } }
@@ -122,7 +124,7 @@ internal fun PlayerHost(playing: Playing, prefs: Prefs, subscriptions: Subscript
     val glow = rememberAmbientGlow(playing, texture, active = glowing && !motion.isMini && !motion.inPip && s.video != null)
     MatchFrameRate(player, texture, s.playing && !s.loading)
 
-    val bottom by animateDpAsState(miniBottom, spring(stiffness = Spring.StiffnessMediumLow), label = "bottom")
+    val bottom by animateDpAsState(miniBottom, spring(stiffness = Spring.StiffnessMediumLow), label = "bottom"); val side by animateDpAsState(miniSide, spring(stiffness = Spring.StiffnessMediumLow), label = "side")
     val next = remember(s.about) { videos(s.about?.next.orEmpty()) }
     /** How far it is on its way to the small player. */
     val m = motion.miniProgress
@@ -140,8 +142,8 @@ internal fun PlayerHost(playing: Playing, prefs: Prefs, subscriptions: Subscript
         SideEffect { with(density) { motion.expandRangePx = (screenH - top - baseH).toPx().coerceAtLeast(1f); motion.miniRangePx = (miniY - top).toPx().coerceAtLeast(1f) } }
         fun between(a: Dp, b: Dp) = a + (b - a) * m
         val watchH = baseH + (screenH - top - baseH) * motion.expand.value
-        val x = if (motion.full) 0.dp else between(0.dp, 12.dp); val y = if (motion.full) 0.dp else between(top, miniY)
-        val w = if (motion.full) screenW else between(screenW, screenW - 24.dp); val h = if (motion.full) screenH else between(watchH, MiniHeight)
+        val x = if (motion.full) 0.dp else between(0.dp, side); val y = if (motion.full) 0.dp else between(top, miniY)
+        val w = if (motion.full) screenW else between(screenW, screenW - side * 2); val h = if (motion.full) screenH else between(watchH, MiniHeight)
         val videoW = if (motion.full) w else between(w, MiniHeight * 16f / 9f)
         val glass = behind != null && Build.VERSION.SDK_INT >= 36 && !saving
         val shape = RoundedCornerShape(20.dp * m)
@@ -168,7 +170,7 @@ internal fun PlayerHost(playing: Playing, prefs: Prefs, subscriptions: Subscript
                 .shadow(8.dp * m, shape).clip(shape)
                 .then(if (glass && m > 0f) Modifier.hazeBlur(HazeInput.Sources(behind), HazeMaterials.thin(colors.surfaceContainerHigh)) else Modifier)
                 .background(lerp(Color.Black, if (glass) Color.Transparent else colors.surfaceContainerHigh, m))
-                .then(if (m > 0f) Modifier.border(1.dp, colors.outlineVariant.copy(alpha = 0.5f * m), shape) else Modifier)
+                .then(if (m > 0f) Modifier.border(1.dp, colors.onSurface.copy(alpha = 0.22f * m), shape) else Modifier)
                 .graphicsLayer {
                     // Leaving fullscreen: the picture shrinks and follows the finger.
                     val gone = motion.collapse.value
@@ -223,7 +225,7 @@ internal fun PlayerHost(playing: Playing, prefs: Prefs, subscriptions: Subscript
                     }
                 }
             }
-            if (m > 0f && !motion.full) MiniBar(s, at, m, videoW, playing::toggle, playing::close)
+            if (m > 0f && !motion.full) MiniBar(s, at, m, videoW, playing::toggle, if (miniSide == 12.dp) playing::close else null)
         }
 
         if (!motion.full && m < 1f) WatchPage(
@@ -231,6 +233,7 @@ internal fun PlayerHost(playing: Playing, prefs: Prefs, subscriptions: Subscript
             Modifier.offset(y = top + watchH).height((screenH - top - watchH).coerceAtLeast(0.dp)).graphicsLayer { alpha = (1f - motion.expand.value) * (1f - motion.mini.value); translationY = motion.mini.value * 96.dp.toPx() },
             following = maker?.let { m -> followed.any { it.id == m.id } }, onFollow = { maker?.let(subscriptions::toggle) }, onChannel = { maker?.let { motion.toMini(); onChannel(it) } },
             onLike = if (signedIn) playing::like else null, onSave = { ui.sheet = Sheet.SAVE },
+            comments = comments, reading = reading, onRead = { reading = it }, low = screenH - top - baseH < 400.dp,
         )
         if (motion.full && !motion.inPip && motion.reveal.value > 0f) NextOverlay(motion, haze, next, watched) { playing.open(it); motion.closeOverlay() }
     }

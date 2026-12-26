@@ -7,12 +7,12 @@ import com.liskovsoft.mediaserviceinterfaces.data.MediaItemFormatInfo
 import com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment
 import com.liskovsoft.sharedutils.prefs.GlobalPreferences
 import com.liskovsoft.youtubeapi.service.YouTubeServiceManager
-import org.json.JSONArray
-import org.json.JSONObject
 import io.reactivex.Observable
 import java.io.IOException
 import java.util.LinkedHashMap
 import java.util.function.BiFunction
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * The only class the app knows by name. It takes the name of a call and its arguments as JSON, and gives JSON back:
@@ -57,6 +57,7 @@ class Entry(app: Context, pack: String) : BiFunction<String, String, String> {
         }
         "video" -> video(a.getString("id"))
         "about" -> about(a.getString("id"))
+        "comments" -> comments(a.getString("key"))
         "segments" -> segments(a.getString("id"))
         "signIn" -> account.signIn()
         "signing" -> account.signing()
@@ -66,7 +67,11 @@ class Entry(app: Context, pack: String) : BiFunction<String, String, String> {
         "signOut" -> { account.signOut(); true }
         "recommended" -> mine { youtube.contentService.recommended }
         "subscriptions" -> mine { youtube.contentService.subscriptions }
-        "channels" -> mine { youtube.contentService.subscribedChannelsByName }
+        "channels" -> JSONObject().put("items", JSONArray((own { youtube.contentService.subscribedChannels } ?: throw Trouble("empty", "YouTube didn't answer")).mediaItems.orEmpty().filterNotNull().filter { it.title != null }.map {
+            // A TV is told how to open a channel, not which one it is.
+            JSONObject().put("channel", it.channelId ?: it.reloadPageKey?.let(::channelIn)).put("key", it.reloadPageKey).put("title", it.title).put("image", it.cardImageUrl).put("fresh", it.hasNewContent())
+        }))
+        "page" -> group(youtube.contentService.getGroup(a.getString("key")) ?: throw Trouble("empty", "YouTube didn't answer"))
         "history" -> mine { youtube.contentService.history }
         "playlists" -> mine { youtube.contentService.playlistsObserve.blockingIterable().firstOrNull() }
         "playlist" -> groups(firstPage(youtube.contentService.getChannelObserve(a.getString("id"))))
@@ -143,7 +148,7 @@ class Entry(app: Context, pack: String) : BiFunction<String, String, String> {
         val m = youtube.mediaItemService.getMetadata(id) ?: throw Trouble("empty", "YouTube said nothing about this video")
         return JSONObject().put("title", m.title).put("author", m.author).put("authorImage", m.authorImageUrl).put("channelId", m.channelId).put("description", m.description)
             .put("views", m.viewCount).put("published", m.publishedDate).put("likes", m.likeCount).put("subscribers", m.subscriberCount).put("next", groups(m.suggestions))
-            .put("liked", m.likeStatus)
+            .put("liked", m.likeStatus).put("comments", m.commentsKey).put("subscribed", m.isSubscribed)
             .put("upNext", m.nextVideo?.let(::item))
             .put("chapters", JSONArray(m.chapters.orEmpty().filterNotNull().filter { it.title != null }.map { JSONObject().put("title", it.title).put("startMs", it.startTimeMs).put("image", it.cardImageUrl) }))
     }
@@ -152,6 +157,14 @@ class Entry(app: Context, pack: String) : BiFunction<String, String, String> {
     private fun segments(id: String) = JSONArray(youtube.mediaItemService.getSponsorSegments(id, SEGMENTS).orEmpty().filterNotNull()
         .filter { (it.action == null || it.action == SponsorSegment.ACTION_SKIP) && it.endMs > it.startMs }
         .map { JSONObject().put("startMs", it.startMs).put("endMs", it.endMs).put("kind", it.category) })
+
+    /** [key] comes with a video, a page of comments or a comment that has replies. */
+    private fun comments(key: String): JSONObject {
+        val g = try { youtube.commentsService.getCommentsObserve(key).blockingIterable().firstOrNull() } catch (e: Exception) { if (kindOf(e) == "broken") null else throw e }
+        return JSONObject().put("next", (g ?: throw Trouble("empty", "YouTube didn't answer")).nextCommentsKey).put("items", JSONArray(g.comments.orEmpty().filterNotNull().filter { it.message != null }.map {
+            JSONObject().put("id", it.id).put("author", it.authorName).put("image", it.authorPhoto).put("text", it.message).put("date", it.publishedDate).put("likes", it.likeCount).put("replies", it.replyCount).put("list", if (it.replyCount == null) null else it.nestedCommentsKey)
+        }))
+    }
 
     private fun groups(all: List<MediaGroup?>?) = JSONArray(all.orEmpty().filterNotNull().filter { !it.isEmpty }.map(::group))
     private fun group(g: MediaGroup) = JSONObject().put("title", g.title).put("items", JSONArray(g.mediaItems.orEmpty().filterNotNull().mapNotNull(::item))).apply {
@@ -181,3 +194,11 @@ internal fun kindOf(e: Throwable): String = causes(e).firstNotNullOfOrNull {
 
 /** Addresses can hold private keys, so they never leave in a message. */
 internal fun messageOf(e: Throwable) = (causes(e).last().let { it.message ?: it.javaClass.simpleName }).replace(Regex("https?://\\S+"), "…").take(300)
+
+/** The channel that's named inside one of YouTube's page keys. They're packed in each other, each as text of its own. */
+internal fun channelIn(key: String, depth: Int = 0): String? {
+    val open = runCatching { String(java.util.Base64.getUrlDecoder().decode(java.net.URLDecoder.decode(key, "UTF-8").replace('+', '-').replace('/', '_').trimEnd('=')), Charsets.ISO_8859_1) }.getOrNull() ?: return null
+    // 24 long, and it says so in front.
+    Regex("\u0018(UC[\\w-]{22})").find(open)?.let { return it.groupValues[1] }
+    return if (depth > 3) null else Regex("[\\w%=-]{30,}").findAll(open).firstNotNullOfOrNull { m -> channelIn(m.value, depth + 1) ?: channelIn(m.value.drop(1), depth + 1) }
+}

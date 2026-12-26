@@ -55,6 +55,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.unit.dp
 import app.materialbox.tube.data.Group
 import app.materialbox.tube.data.Item
@@ -88,6 +90,7 @@ class ScreensTest {
         rule.waitForIdle()
         System.getenv("MB_SHOTS")?.let { dir -> File(dir, "tube-$name.png").outputStream().use { rule.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) } }
     }
+    private fun shoot(name: String) { rule.waitForIdle(); System.getenv("MB_SHOTS")?.let { dir -> File(dir, "tube-$name.png").outputStream().use { rule.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) } } }
     private val some = listOf(Item("a1", title = "How a lighthouse lens is made", about = "Saltwind Workshop • 1.2M views • 3 months ago", badge = "18:24"), Item("b2", title = "Building a small wooden boat from start to finish in one summer", about = "Ivy Lane • 420K views • 1 year ago", badge = "42:10"))
 
     @Test fun searching() {
@@ -102,6 +105,23 @@ class ScreensTest {
         rule.onNodeWithText("Ivy Lane").performClick(); assertEquals("UC2", opened?.id)
     }
 
+    @Test fun pickingWhatToSeeOfTheSubscriptions() {
+        var all = false; val kind = androidx.compose.runtime.mutableStateOf(app.materialbox.tube.data.Kind.ALL)
+        val names = listOf("Saltwind Workshop", "Ivy Lane", "Paper Harbour", "Copper Kettle", "North Pier", "Slow Bicycle")
+        val more = some + Item("s1", title = "A tiny knot", about = "Ivy Lane • 2 hours ago", short = true)
+        show("subscriptions-account") { Subscribed(names.mapIndexed { n, t -> Channel("UC$n", t, fresh = n in 1..2) }, more, NewsState(), null, emptyMap(), {}, {}, {}, {}, signedIn = true, kind = kind.value, onKind = { kind.value = it }, onAll = { all = true }) }
+        assertEquals(2, rule.onAllNodesWithContentDescription("New").fetchSemanticsNodes().size)
+        rule.onNodeWithText("Shorts").performClick(); rule.waitForIdle(); rule.onNodeWithText("A tiny knot").assertIsDisplayed(); rule.onNodeWithText("How a lighthouse lens is made").assertDoesNotExist()
+        rule.onNodeWithText("Live").performClick(); rule.waitForIdle(); rule.onNodeWithText("No live videos from your channels right now").assertIsDisplayed()
+        rule.onAllNodesWithText("All")[0].performClick(); assertTrue(all)
+    }
+
+    @Test fun everyChannel() {
+        var gone: Channel? = null; val a = Channel("UC" + "a".repeat(22), "Saltwind Workshop"); val b = Channel("UC" + "b".repeat(22), "Ivy Lane")
+        show("channels") { app.materialbox.tube.ui.AllChannels(listOf(a, b), setOf(b.id), { gone = it }, {}, {}) }
+        rule.onAllNodesWithText("Subscribed")[0].performClick(); assertEquals("By name", b, gone)
+    }
+
     @Test fun nobodyFollowedYet() {
         var asked = false
         show("subscriptions-none") { Subscribed(emptyList(), emptyList(), NewsState(), null, emptyMap(), { asked = true }, {}, {}, {}) }
@@ -110,7 +130,7 @@ class ScreensTest {
 
     @Test fun aChannel() {
         var part = 0; var followed = false
-        show("channel") { ChannelPage(Channel("UC1", "Saltwind Workshop"), ChannelState(Item(channel = "UC1", title = "Saltwind Workshop", about = "@saltwind • 310K subscribers"), listOf(Group("Videos", some), Group("Past live streams", some)), false), 0, StreamState(some), false, emptyMap(), { followed = true }, { part = it }, {}, {}, {}, {}) }
+        show("channel") { ChannelPage(Channel("UC" + "s".repeat(22), "Saltwind Workshop"), ChannelState("UC1", Item(channel = "UC1", title = "Saltwind Workshop", about = "@saltwind • 310K subscribers"), listOf(Group("Videos", some), Group("Past live streams", some)), false), 0, StreamState(some), false, emptyMap(), { followed = true }, { part = it }, {}, {}, {}, {}) }
         rule.onNodeWithText("310K subscribers").assertIsDisplayed()
         rule.onNodeWithText("Past live streams").performClick(); assertEquals(1, part); rule.onNodeWithText("Subscribe").performClick(); assertTrue(followed)
     }
@@ -159,6 +179,17 @@ class ScreensTest {
         show("watch") { Column { Player(state, true, Modifier.fillMaxWidth().aspectRatio(16f / 9)); WatchPage(state, emptyMap(), { chapters = true }, {}, {}, {}, following = false) } }
         rule.onNodeWithText("Saltwind Workshop").assertIsDisplayed(); rule.onNodeWithText("Skip the sponsor").assertIsDisplayed()
         rule.onNodeWithText("· Grinding the prisms").assertIsDisplayed(); rule.onNodeWithText("Chapters").performClick(); assertTrue(chapters)
+    }
+
+    @Test fun readingComments() {
+        val youtube = YouTube { app.materialbox.tube.core.Core(app.materialbox.tube.core.CoreInfo(1, 2, "", "", ""), BiFunction { _, a -> if ("replies" in a) """{"ok":{"items":[{"id":"r","author":"@saltwind","text":"Thank you!","date":"1 day ago"}]}}""" else """{"ok":{"items":[{"id":"1","author":"@ivylane","text":"I could watch this all day.\nThe part with the prisms is wonderful.","date":"2 days ago","likes":"1.4K","replies":"12 replies","list":"replies"},{"id":"2","author":"@northpier","text":"We have one of these in our town.","date":"3 days ago","likes":"0"}]}}""" }) }
+        val comments = app.materialbox.tube.data.Comments(youtube, kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main), "k"); val open = androidx.compose.runtime.mutableStateOf(false)
+        show("comments-closed") { Column { Player(state, true, Modifier.fillMaxWidth().aspectRatio(16f / 9)); WatchPage(state, emptyMap(), {}, {}, {}, {}, following = true, onLike = {}, comments = comments, reading = open.value, onRead = { open.value = it }) } }
+        rule.waitUntil(5_000) { comments.state.value.comments.size == 2 }; shoot("comments-closed"); rule.onNodeWithText("Up next").assertIsDisplayed()
+        rule.onNodeWithText("Comments").performClick(); rule.waitForIdle(); rule.onNodeWithText("Up next").assertDoesNotExist(); rule.onNodeWithText("We have one of these in our town.").assertIsDisplayed()
+        rule.onNodeWithText("12 replies").performClick(); rule.waitUntil(5_000) { rule.onAllNodesWithText("Thank you!").fetchSemanticsNodes().isNotEmpty() }; shoot("comments-open")
+        rule.onNodeWithText("How a lighthouse lens is made").assertIsDisplayed()
+        rule.onNodeWithText("Comments").performClick(); rule.waitForIdle(); rule.onNodeWithText("Up next").assertIsDisplayed()
     }
 
     @Test @Config(qualifiers = "w891dp-h411dp-land-night-420dpi") fun fullscreen() { show("full") { Player(state, false, Modifier.fillMaxSize()) }; rule.onNodeWithContentDescription("Leave fullscreen").assertIsDisplayed() }

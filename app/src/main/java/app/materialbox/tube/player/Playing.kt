@@ -32,6 +32,7 @@ import app.materialbox.tube.MainActivity
 import app.materialbox.tube.attempt
 import app.materialbox.tube.core.CoreTrouble
 import app.materialbox.tube.data.About
+import app.materialbox.tube.data.Comments
 import app.materialbox.tube.data.Item
 import app.materialbox.tube.data.Part
 import app.materialbox.tube.data.Prefs
@@ -68,7 +69,7 @@ data class PlayState(
 }
 
 /** The one player of the app. It outlives the pages and the window: the notification and headphones use it too. */
-class Playing(private val app: Context, private val youtube: YouTube, http: OkHttpClient, private val prefs: Prefs, private val scope: CoroutineScope, /** Told how far a video was watched. */ private val onReached: (String, Long) -> Unit = { _, _ -> }, /** Told about a video once it was really watched, a few seconds in. */ private val onWatched: (Item) -> Unit = {}) {
+class Playing(private val app: Context, private val youtube: YouTube, http: OkHttpClient, private val prefs: Prefs, private val scope: CoroutineScope, /** Told how far a video was watched. */ private val onReached: (String, Long) -> Unit = { _, _ -> }, /** Told what a page says about its video. */ private val onAbout: (About) -> Unit = {}, /** Told about a video once it was really watched, a few seconds in. */ private val onWatched: (Item) -> Unit = {}) {
     private val from = DefaultDataSource.Factory(app, OkHttpDataSource.Factory(http))
     private val _state = MutableStateFlow(PlayState())
     val state: StateFlow<PlayState> = _state
@@ -159,6 +160,8 @@ class Playing(private val app: Context, private val youtube: YouTube, http: OkHt
         (if (length > 0) ms.coerceIn(0, length) else ms.coerceAtLeast(0)).let { _at.value = it; if (!asking) _player.value?.seekTo(it) }
     }
     fun seekBy(ms: Long) = seekTo(position + ms)
+
+    fun comments(key: String) = Comments(youtube, scope, key)
 
     /** 1 is a like, 2 a dislike, 0 neither. Shown right away, and taken back if YouTube doesn't answer. */
     fun like(to: Int) {
