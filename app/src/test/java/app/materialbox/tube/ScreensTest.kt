@@ -181,13 +181,14 @@ class ScreensTest {
         rule.onNodeWithText("· Grinding the prisms").assertIsDisplayed(); rule.onNodeWithText("Chapters").performClick(); assertTrue(chapters)
     }
 
+    /** Waiting has to run the main thread too: that's where the comments arrive. */
     @Test fun readingComments() {
         val youtube = YouTube { app.materialbox.tube.core.Core(app.materialbox.tube.core.CoreInfo(1, 2, "", "", ""), BiFunction { _, a -> if ("replies" in a) """{"ok":{"items":[{"id":"r","author":"@saltwind","text":"Thank you!","date":"1 day ago"}]}}""" else """{"ok":{"items":[{"id":"1","author":"@ivylane","text":"I could watch this all day.\nThe part with the prisms is wonderful.","date":"2 days ago","likes":"1.4K","replies":"12 replies","list":"replies"},{"id":"2","author":"@northpier","text":"We have one of these in our town.","date":"3 days ago","likes":"0"}]}}""" }) }
         val comments = app.materialbox.tube.data.Comments(youtube, kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main), "k"); val open = androidx.compose.runtime.mutableStateOf(false)
         show("comments-closed") { Column { Player(state, true, Modifier.fillMaxWidth().aspectRatio(16f / 9)); WatchPage(state, emptyMap(), {}, {}, {}, {}, following = true, onLike = {}, comments = comments, reading = open.value, onRead = { open.value = it }) } }
-        rule.waitUntil(5_000) { comments.state.value.comments.size == 2 }; shoot("comments-closed"); rule.onNodeWithText("Up next").assertIsDisplayed()
+        rule.waitUntil(5_000) { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); comments.state.value.comments.size == 2 }; shoot("comments-closed"); rule.onNodeWithText("Up next").assertIsDisplayed()
         rule.onNodeWithText("Comments").performClick(); rule.waitForIdle(); rule.onNodeWithText("Up next").assertDoesNotExist(); rule.onNodeWithText("We have one of these in our town.").assertIsDisplayed()
-        rule.onNodeWithText("12 replies").performClick(); rule.waitUntil(5_000) { rule.onAllNodesWithText("Thank you!").fetchSemanticsNodes().isNotEmpty() }; shoot("comments-open")
+        rule.onNodeWithText("12 replies").performClick(); rule.waitUntil(5_000) { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); rule.onAllNodesWithText("Thank you!").fetchSemanticsNodes().isNotEmpty() }; shoot("comments-open")
         rule.onNodeWithText("How a lighthouse lens is made").assertIsDisplayed()
         rule.onNodeWithText("Comments").performClick(); rule.waitForIdle(); rule.onNodeWithText("Up next").assertIsDisplayed()
     }

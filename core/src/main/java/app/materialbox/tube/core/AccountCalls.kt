@@ -1,5 +1,8 @@
 package app.materialbox.tube.core
 
+import com.liskovsoft.youtubeapi.app.AppService
+import com.liskovsoft.sharedutils.prefs.GlobalPreferences
+import com.liskovsoft.sharedutils.helpers.Helpers
 import com.liskovsoft.mediaserviceinterfaces.ServiceManager
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItem
 import com.liskovsoft.googlecommon.service.oauth.YouTubeAccount
@@ -52,6 +55,13 @@ internal class AccountCalls(private val youtube: ServiceManager) {
 
     fun forget() { stop(); service.accounts.orEmpty().toList().forEach(service::removeAccount); apply() }
 
+    /** Asks Google a second time, as whoever SmartTube says it is by now, before a sign-in is given up. */
+    fun ended(): Boolean {
+        Thread.sleep(2_000)
+        AppService.instance().invalidateCache(); YouTubeSignInService.instance().invalidateCache()
+        return try { apply(); false } catch (e: Exception) { if (refused(e)) true else throw e }
+    }
+
     fun required() { if (service.selectedAccount == null) throw Trouble("signedOut", "Sign in first") }
 
     /** 0 is nothing, 1 a like and 2 a dislike. */
@@ -66,6 +76,20 @@ internal class AccountCalls(private val youtube: ServiceManager) {
     private fun revoke(token: String) {
         val c = URL("https://oauth2.googleapis.com/revoke").openConnection() as HttpURLConnection
         try { c.requestMethod = "POST"; c.connectTimeout = 8_000; c.readTimeout = 8_000; c.doOutput = true; c.outputStream.use { it.write("token=${java.net.URLEncoder.encode(token, "UTF-8")}".toByteArray()) }; c.responseCode } finally { c.disconnect() }
+    }
+}
+
+/**
+ * SmartTube reads the kept accounts on a thread of its own. Until that's done it says that nobody is signed in, which
+ * must not reach the app: it would believe it.
+ */
+internal fun restored() {
+    val service = YouTubeSignInService.instance()
+    val kept = Helpers.splitArray(GlobalPreferences.sInstance.mediaServiceAccountData).orEmpty().count { !it.isNullOrBlank() }
+    val until = System.currentTimeMillis() + 10_000
+    while (service.accounts.orEmpty().size < kept) {
+        if (System.currentTimeMillis() > until) throw Trouble("empty", "The accounts couldn't be read")
+        Thread.sleep(10)
     }
 }
 

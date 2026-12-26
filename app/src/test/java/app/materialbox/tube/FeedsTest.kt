@@ -90,6 +90,18 @@ class FeedsTest {
         a.signOut(); waitFor { a.me.value == null }; waitFor { synchronized(asked) { "signOut " in asked } }
     }
 
+    /** The core can say "nobody" while it's still reading who it is. That mustn't sign anyone out. */
+    @Test fun oneNobodyDoesNotSignOut() = runTest {
+        val folder = java.nio.file.Files.createTempDirectory("tube").toFile(); val alex = """[{"name":"Alex","on":true}]"""
+        var turn = 0; var answers = listOf(alex)
+        val a = Accounts(folder, youtube { call, _ -> if (call == "accounts") """{"ok":${answers[minOf(turn++, answers.lastIndex)]}}""" else """{"ok":true}""" }, backgroundScope)
+        // The app thinks nobody is signed in, but the core kept the account.
+        a.check(); waitFor { a.me.value?.name == "Alex" }
+        turn = 0; answers = listOf("[]", alex); a.check(); waitFor { turn == 2 }
+        repeat(20) { testScheduler.advanceTimeBy(100); testScheduler.runCurrent() }; assertEquals("Alex", a.me.value?.name)
+        turn = 0; answers = listOf("[]"); a.check(); waitFor { a.me.value == null }; assertTrue(turn >= 2); assertTrue("Google ended" in a.signIn.value.trouble!!)
+    }
+
     @Test fun aCodeThatRanOutSaysSo() = runTest {
         val a = Accounts(java.nio.file.Files.createTempDirectory("tube").toFile(), youtube { call, _ -> if (call == "signIn") """{"ok":{"code":"X"}}""" else """{"ok":{"waiting":false,"accounts":[]}}""" }, backgroundScope)
         a.start(); waitFor { a.signIn.value.trouble != null }; assertEquals(null, a.signIn.value.code)

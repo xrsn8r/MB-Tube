@@ -21,7 +21,7 @@ import org.json.JSONObject
  */
 class Entry(app: Context, pack: String) : BiFunction<String, String, String> {
     private val context = PackContext(app, pack, javaClass.classLoader!!)
-    private val youtube by lazy { YouTubeServiceManager.instance() }
+    private val youtube by lazy { YouTubeServiceManager.instance().also { restored() } }
     /** Lists that can go on: SmartTube wants its own object back for the next page. */
     private val lists = object : LinkedHashMap<String, MediaGroup>() { override fun removeEldestEntry(e: MutableMap.MutableEntry<String, MediaGroup>) = size > 60 }
     private var given = 0
@@ -33,8 +33,9 @@ class Entry(app: Context, pack: String) : BiFunction<String, String, String> {
         val a = JSONObject(arguments)
         JSONObject().put("ok", try { answer(call, a) } catch (e: Exception) {
             if (!refused(e)) throw e
-            // Google took the sign-in back, for instance in the account's settings. Everything else still works without it.
-            account.forget(); answer(call, a)
+            // Google may have taken the sign-in back, for instance in the account's settings. Everything else still works without it.
+            if (account.ended()) account.forget()
+            answer(call, a)
         }).toString()
     } catch (e: Throwable) {
         if (e is OutOfMemoryError) throw e

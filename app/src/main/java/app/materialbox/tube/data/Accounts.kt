@@ -28,13 +28,24 @@ class Accounts(folder: File, private val youtube: YouTube, private val scope: Co
     val me: StateFlow<Account?> = all.map(::used).stateIn(scope, SharingStarted.Eagerly, used(all.value))
     private val _signIn = MutableStateFlow(SignIn())
     val signIn: StateFlow<SignIn> = _signIn
-    private var job: Job? = null
+    private var job: Job? = null; private var checking: Job? = null; private var leaving: Job? = null
 
-    /** Whether it's still so: Google may have ended the sign-in. */
-    fun check() { if (all.value.isNotEmpty() && job?.isActive != true) scope.launch { attempt { youtube.accounts() }.onSuccess(::set) } }
+    /** Whether it's still so: Google may have ended the sign-in. An account that only the core still knows comes back. */
+    fun check() {
+        if (listOf(job, checking, leaving).any { it?.isActive == true }) return
+        checking = scope.launch {
+            var now = attempt { youtube.accounts() }.getOrElse { return@launch }
+            if (used(now) == null && me.value != null) {
+                // The core may just have been busy with it, so one "nobody" isn't enough.
+                delay(3_000); now = attempt { youtube.accounts() }.getOrElse { return@launch }
+                if (used(now) == null) _signIn.value = SignIn(trouble = "Google ended your sign-in, so you're signed out. Sign in again.")
+            }
+            if (now != all.value) set(now)
+        }
+    }
 
     fun start() {
-        job?.cancel(); _signIn.value = SignIn(asking = true)
+        job?.cancel(); checking?.cancel(); _signIn.value = SignIn(asking = true)
         job = scope.launch {
             attempt {
                 _signIn.value = SignIn(code = youtube.signIn())
@@ -56,10 +67,10 @@ class Accounts(folder: File, private val youtube: YouTube, private val scope: Co
         if (waiting) scope.launch { attempt { youtube.stopSignIn() } }
     }
 
-    fun use(at: Int) { scope.launch { attempt { youtube.useAccount(at) }.onSuccess(::set) } }
+    fun use(at: Int) { checking?.cancel(); scope.launch { attempt { youtube.useAccount(at) }.onSuccess(::set) } }
 
     /** Signed out here at once; the core does the rest. */
-    fun signOut() { set(emptyList()); scope.launch { attempt { youtube.signOut() } } }
+    fun signOut() { checking?.cancel(); set(emptyList()); leaving = scope.launch { attempt { youtube.signOut() } } }
 
     private fun set(all: List<Account>) = kept.change { all }
 
