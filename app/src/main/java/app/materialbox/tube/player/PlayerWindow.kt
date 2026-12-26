@@ -6,6 +6,7 @@ import android.app.PictureInPictureParams
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.graphics.Rect
+import android.os.PowerManager
 import android.util.Rational
 import android.view.OrientationEventListener
 import android.view.WindowManager
@@ -122,16 +123,17 @@ internal fun PlayerWindow(activity: ComponentActivity, motion: PlayerMotion, kee
     }
 }
 
-/** Closing the picture-in-picture window pauses; the screen turning off does not. */
+/** Closing the picture-in-picture window pauses. Locking the phone looks the same to the app, except that the screen is off: the sound goes on then. */
 @Composable
 internal fun PauseWhenPipCloses(activity: ComponentActivity, playing: Playing) {
     DisposableEffect(playing) {
         var wasInPip = false
+        val power = activity.getSystemService(PowerManager::class.java)
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_PAUSE -> if (activity.isInPictureInPictureMode) wasInPip = true
                 Lifecycle.Event.ON_RESUME -> wasInPip = false
-                Lifecycle.Event.ON_STOP -> if (wasInPip || activity.isInPictureInPictureMode) playing.pause()
+                Lifecycle.Event.ON_STOP -> if ((wasInPip || activity.isInPictureInPictureMode) && power.isInteractive) playing.pause()
                 else -> Unit
             }
         }

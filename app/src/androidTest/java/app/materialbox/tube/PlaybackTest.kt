@@ -130,6 +130,13 @@ class PlaybackTest {
         until("it's in a small window") { activity!!.isInPictureInPictureMode }; shot("window")
         val from = main { playing.position }; until("it plays on") { state.playing && playing.position > from + 1_000 }
         assertTrue(main { C.TRACK_TYPE_VIDEO !in playing.player.value!!.trackSelectionParameters.disabledTrackTypes })
+        // Locking the phone leaves the sound on.
+        val power = app.getSystemService(android.os.PowerManager::class.java)
+        fun press(key: String) = on.uiAutomation.executeShellCommand("input keyevent $key").use { p -> ParcelFileDescriptor.AutoCloseInputStream(p).use { it.readBytes() } }
+        try {
+            press("KEYCODE_SLEEP"); until("the screen is off and the app stopped") { !power.isInteractive && !activity!!.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) }
+            val dark = main { playing.position }; until("it's heard with the screen off") { state.playing && playing.position > dark + 1_500 }
+        } finally { press("KEYCODE_WAKEUP"); press("KEYCODE_MENU") }
     }
 
     @Test fun picksUpWhereItWasLeft() {
