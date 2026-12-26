@@ -230,6 +230,12 @@ class ScreensTest {
         assertEquals("1:02:03", clock(3_723_000)); assertEquals("0:09", clock(9_000))
     }
 
+    @Test fun downloads() {
+        val all = listOf(app.materialbox.tube.data.Download(some[0], 1080, bytes = 240_000_000), app.materialbox.tube.data.Download(some[1], 720, bytes = 90_000_000), app.materialbox.tube.data.Download(some[0].copy(video = "c3"), 720, trouble = "The connection was lost"), app.materialbox.tube.data.Download(some[1].copy(video = "d4"), 1440, bytes = 1_300_000_000, done = true))
+        show("downloads") { app.materialbox.tube.ui.DownloadList(all.reversed(), mapOf("a1" to 100_800_000), false, emptyMap(), {}, {}) {} }
+        rule.onNodeWithText("42% of 240 MB").assertExists(); rule.onNodeWithText("Waiting its turn").assertExists(); rule.onNodeWithText("The connection was lost").assertExists(); rule.onNodeWithText("1440p \u00b7 1.3 GB").assertExists()
+    }
+
     /** Black in the dark, but never in the light. */
     @Test fun pureBlackIsBlack() {
         val look = androidx.compose.runtime.mutableStateOf(app.materialbox.tube.data.Look.SYSTEM); var back = Color.Red
@@ -244,7 +250,7 @@ class ScreensTest {
         val youtube = YouTube { app.materialbox.tube.core.Core(app.materialbox.tube.core.CoreInfo(1, 2, "", "", ""), BiFunction { _, _ -> """{"ok":{"items":[{"id":"1","author":"@ivylane","text":"I could watch this all day."}]}}""" }) }
         val comments = app.materialbox.tube.data.Comments(youtube, kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main), "k")
         val more = state.copy(about = state.about!!.copy(next = listOf(Group(items = (1..9).map { Item("v$it", title = "Boat number $it") }))))
-        rule.setContent { TubeTheme(pureBlack = true) { Column(Modifier.background(MaterialTheme.colorScheme.background)) { Player(more, true, Modifier.fillMaxWidth().aspectRatio(16f / 9)); WatchPage(more, emptyMap(), {}, {}, {}, {}, following = false, comments = comments) } } }
+        rule.setContent { TubeTheme(pureBlack = true) { Column(Modifier.background(MaterialTheme.colorScheme.background)) { Player(more, true, Modifier.fillMaxWidth().aspectRatio(16f / 9)); WatchPage(more, emptyMap(), {}, {}, {}, {}, following = false, comments = comments, download = "Download") } } }
         rule.onNodeWithText("Comments").assertIsDisplayed()
         rule.onNodeWithText("Comments").performTouchInput { swipeUp(startY = centerY, endY = centerY - 900f, durationMillis = 400) }
         rule.waitForIdle(); shoot("watch-black"); rule.onNodeWithText("Comments").assertDoesNotExist(); rule.onNodeWithText("Subscribe").assertIsDisplayed(); rule.onNodeWithText("Two hundred pieces", substring = true).assertIsDisplayed()

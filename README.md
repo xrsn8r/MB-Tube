@@ -9,6 +9,7 @@ YouTube for Android in the MaterialBox style. It's early: downloads aren't there
 - **Your look:** follow the system, or stay light or dark, with a pure black background for OLED screens.
 - **Player:** swipe down for a small player, up for fullscreen, sideways to seek. Double tap jumps 10 seconds, holding plays at double speed, and the sides of a fullscreen video change brightness and volume.
 - **Outside the app:** a small window or just the sound, with controls in the notification.
+- **Downloads:** save videos in the size you pick and watch them without a connection, subtitles included. They wait for Wi-Fi unless you say otherwise.
 - **SponsorBlock:** skips the parts you choose, or offers a button.
 - **Also:** chapters, subtitles, other spoken languages, quality, speed, what's up next, and carrying on where you left off.
 

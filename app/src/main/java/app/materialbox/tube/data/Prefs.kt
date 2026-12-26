@@ -35,6 +35,7 @@ data class Choices(
     /** Watched videos go into the account's own history too. */
     val history: Boolean = true,
     val look: Look = Look.SYSTEM, /** Real black when it's dark. */ val black: Boolean = false,
+    /** Downloads wait for a connection that isn't counted. */ val wifiOnly: Boolean = true,
 )
 
 /** How the player behaves, and how far each video was watched. */
@@ -50,7 +51,7 @@ class Prefs(context: Context) {
         kept.edit {
             putBoolean("autoplay", c.autoplay); putString("leaving", c.leaving.name); putInt("quality", c.quality); putBoolean("glow", c.glow)
             putString("skipping", c.skipping.name); putStringSet("parts", c.parts.map { it.id }.toSet()); putString("subtitles", c.subtitles); putBoolean("history", c.history)
-            putString("look", c.look.name); putBoolean("black", c.black)
+            putString("look", c.look.name); putBoolean("black", c.black); putBoolean("wifiOnly", c.wifiOnly)
         }
     }
 
@@ -58,7 +59,7 @@ class Prefs(context: Context) {
         Choices(
             kept.getBoolean("autoplay", d.autoplay), Leaving.entries.firstOrNull { it.name == kept.getString("leaving", null) } ?: d.leaving, kept.getInt("quality", d.quality), kept.getBoolean("glow", d.glow),
             Skipping.entries.firstOrNull { it.name == kept.getString("skipping", null) } ?: d.skipping, kept.getStringSet("parts", null)?.mapNotNull(Part::of)?.toSet() ?: d.parts, kept.getString("subtitles", null),
-            kept.getBoolean("history", d.history), Look.entries.firstOrNull { it.name == kept.getString("look", null) } ?: d.look, kept.getBoolean("black", d.black),
+            kept.getBoolean("history", d.history), Look.entries.firstOrNull { it.name == kept.getString("look", null) } ?: d.look, kept.getBoolean("black", d.black), kept.getBoolean("wifiOnly", d.wifiOnly),
         )
     }
 

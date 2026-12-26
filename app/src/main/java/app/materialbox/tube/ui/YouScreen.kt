@@ -100,36 +100,26 @@ internal val Item.page: String? get() = channel?.takeIf { it.startsWith("VL") } 
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun YouScreen(onVideo: (Item) -> Unit, onList: (title: String, id: String?) -> Unit) {
+fun YouScreen(onVideo: (Item) -> Unit, onList: (title: String, id: String?) -> Unit, onDownloads: () -> Unit) {
+    val saved by LocalAppContainer.current.downloads.all.collectAsStateWithLifecycle()
     val container = LocalAppContainer.current; val accounts = container.accounts; val model = viewModel { YouModel(container) }
     val all by accounts.all.collectAsStateWithLifecycle(); val me by accounts.me.collectAsStateWithLifecycle(); val signIn by accounts.signIn.collectAsStateWithLifecycle()
     val s by model.state.collectAsStateWithLifecycle(); val here by container.history.state.collectAsStateWithLifecycle(); val watched by container.prefs.watched.collectAsStateWithLifecycle()
     var choosing by remember { mutableStateOf(false) }
     LaunchedEffect(me?.name, me?.about) { model.load(me) }
-    You(me, signIn, if (me == null) s.copy(history = here.take(20)) else s, watched, accounts::start, accounts::stop, { choosing = true }, onVideo, onList) { model.load(me) }
+    You(me, signIn, if (me == null) s.copy(history = here.take(20)) else s, watched, accounts::start, accounts::stop, { choosing = true }, onVideo, onList, saved.map { it.item }, onDownloads) { model.load(me) }
     if (choosing && me != null) GlassSheet({ choosing = false }) { AccountChoices(all, { accounts.use(it); choosing = false }) { accounts.signOut(); choosing = false } }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun You(me: Account?, signIn: SignIn, s: YouState, watched: Map<String, Prefs.Place>, onSignIn: () -> Unit, onStop: () -> Unit, onAccount: () -> Unit, onVideo: (Item) -> Unit, onList: (String, String?) -> Unit, onAgain: () -> Unit) = GlassPage({
+internal fun You(me: Account?, signIn: SignIn, s: YouState, watched: Map<String, Prefs.Place>, onSignIn: () -> Unit, onStop: () -> Unit, onAccount: () -> Unit, onVideo: (Item) -> Unit, onList: (String, String?) -> Unit, saved: List<Item> = emptyList(), onDownloads: () -> Unit = {}, onAgain: () -> Unit) = GlassPage({
     Row(Modifier.fillMaxWidth().padding(start = Edge, end = Edge, top = 12.dp, bottom = 8.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) { Text("You", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.onBackground) }
 }) { top ->
     LazyColumn(Modifier.fillMaxSize(), contentPadding = pagePadding(top), verticalArrangement = Arrangement.spacedBy(20.dp)) {
         item("account") { if (me == null) SigningIn(signIn, onSignIn, onStop) else AccountRow(me, onAccount) }
-        if (s.history.isNotEmpty()) item("history") {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(Modifier.fillMaxWidth().padding(start = Edge, end = 4.dp), verticalAlignment = Alignment.CenterVertically) { Text("History", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge); TextButton({ onList("History", null) }) { Text("See all") } }
-                LazyRow(contentPadding = PaddingValues(horizontal = Edge), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(s.history, { it.video!! }) { v ->
-                        Column(Modifier.width(200.dp).clip(MaterialTheme.shapes.large).clickable { onVideo(v) }, Arrangement.spacedBy(6.dp)) {
-                            Thumbnail(v, v.part(watched))
-                            Text(v.title, Modifier.padding(horizontal = 4.dp).padding(bottom = 4.dp), style = MaterialTheme.typography.titleSmall, maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                }
-            }
-        }
+        if (saved.isNotEmpty()) item("saved") { VideoRow("Downloads", saved.take(20), watched, onDownloads, onVideo) }
+        if (s.history.isNotEmpty()) item("history") { VideoRow("History", s.history, watched, { onList("History", null) }, onVideo) }
         if (s.lists.isNotEmpty()) {
             item("lists") { Text("Playlists", Modifier.padding(horizontal = Edge), style = MaterialTheme.typography.titleLarge) }
             items(s.lists, { "list " + it.page }) { l ->
@@ -144,6 +134,21 @@ internal fun You(me: Account?, signIn: SignIn, s: YouState, watched: Map<String,
         } else if (s.loading && s.lists.isEmpty()) item("loading") { Box(Modifier.fillMaxWidth().padding(24.dp), Alignment.Center) { LoadingIndicator() } }
     }
 }
+
+/** A title with some videos beside each other. */
+@Composable
+private fun VideoRow(title: String, videos: List<Item>, watched: Map<String, Prefs.Place>, onAll: () -> Unit, onVideo: (Item) -> Unit) =
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.fillMaxWidth().padding(start = Edge, end = 4.dp), verticalAlignment = Alignment.CenterVertically) { Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge); TextButton(onAll) { Text("See all") } }
+        LazyRow(contentPadding = PaddingValues(horizontal = Edge), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            items(videos, { it.video!! }) { v ->
+                Column(Modifier.width(200.dp).clip(MaterialTheme.shapes.large).clickable { onVideo(v) }, Arrangement.spacedBy(6.dp)) {
+                    Thumbnail(v, v.part(watched))
+                    Text(v.title, Modifier.padding(horizontal = 4.dp).padding(bottom = 4.dp), style = MaterialTheme.typography.titleSmall, maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+    }
 
 @Composable
 private fun AccountRow(me: Account, onClick: () -> Unit) = Row(

@@ -75,6 +75,7 @@ internal fun Settings(choices: Choices, onChange: (Choices.() -> Choices) -> Uni
             Switched("Play the next video", "Starts what's up next when a video ends", choices.autoplay) { onChange { copy(autoplay = it) } }
             Switched("Glow", "The picture's colours spread around it. Off in Battery Saver.", choices.glow) { onChange { copy(glow = it) } }
         }
+        Card("Downloads") { Switched("Only on Wi-Fi", "Downloads wait while you're on mobile data", choices.wifiOnly) { onChange { copy(wifiOnly = it) } } }
         Card("SponsorBlock") {
             Quiet("Parts of videos that viewers have marked, such as sponsors.")
             Ask("At a marked part") { Skipping.entries.forEach { Chip(it.label, choices.skipping == it) { onChange { copy(skipping = it) } } } }

@@ -22,7 +22,7 @@ import kotlinx.coroutines.launch
 /** Fullscreen, the portrait watch view, or the mini-player over the app. */
 enum class PlayerMode { FULL, WATCH, MINI }
 
-internal enum class Sheet { QUALITY, SUBTITLES, AUDIO, SPEED, CHAPTERS, SAVE }
+internal enum class Sheet { QUALITY, SUBTITLES, AUDIO, SPEED, CHAPTERS, SAVE, DOWNLOAD }
 
 /** What's shown over the picture: controls, the open sheet, gesture feedback and short messages. */
 @Stable

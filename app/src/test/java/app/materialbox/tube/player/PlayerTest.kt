@@ -66,7 +66,9 @@ class PlayerTest {
         }
     }
     private val prefs = Prefs(context)
-    private val playing = Playing(context, YouTube { Core(CoreInfo(1, 1, "", "", ""), answers, Dispatchers.Unconfined) }, OkHttpClient(), prefs, CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate))
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val youtube = YouTube { Core(CoreInfo(1, 1, "", "", ""), answers, Dispatchers.Unconfined) }
+    private val playing = Playing(context, youtube, OkHttpClient(), prefs, scope, app.materialbox.tube.data.Downloads(java.io.File(context.filesDir, "downloads"), youtube, OkHttpClient(), scope, kotlinx.coroutines.flow.flowOf(true), { app.materialbox.tube.player.Streams() }))
     private var below = 0
 
     private fun show() {

@@ -1,5 +1,8 @@
 package app.materialbox.tube
 
+import app.materialbox.tube.player.streamsOf
+import app.materialbox.tube.player.DownloadsService
+import app.materialbox.tube.data.Downloads
 import android.app.Application
 import app.materialbox.tube.core.Core
 import app.materialbox.tube.core.Cores
@@ -49,7 +52,8 @@ class AppContainer(app: Application) {
     val accounts = Accounts(app.filesDir, youtube, scope)
     val subscriptions = Subscriptions(app.filesDir, youtube, scope, accounts.me)
     private val watching = Watching(youtube, scope) { accounts.me.value != null && prefs.choices.value.history }
-    val playing = Playing(app, youtube, http, prefs, scope, watching::reached, { a -> if (a.subscribed) a.channelId?.let { subscriptions.learn(Channel(it, a.author.orEmpty(), a.authorImage)) } }) { v -> if (history.state.value.firstOrNull()?.video != v.video) history.change { l -> (listOf(v) + l.filter { it.video != v.video }).take(300) } }
+    val downloads = Downloads(File(app.filesDir, "downloads"), youtube, http, scope, DownloadsService.usable(app, prefs.choices.map { it.wifiOnly }), ::streamsOf) { DownloadsService.start(app) }
+    val playing = Playing(app, youtube, http, prefs, scope, downloads, watching::reached, { a -> if (a.subscribed) a.channelId?.let { subscriptions.learn(Channel(it, a.author.orEmpty(), a.authorImage)) } }) { v -> if (history.state.value.firstOrNull()?.video != v.video) history.change { l -> (listOf(v) + l.filter { it.video != v.video }).take(300) } }
     val updates = Updates(app, http, scope)
 
     init { scope.launch { accounts.me.map { it?.name to it?.about }.distinctUntilChanged().drop(1).collect { subscriptions.changed() } } }

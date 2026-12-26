@@ -1,5 +1,7 @@
 package app.materialbox.tube.player
 
+import androidx.compose.material.icons.rounded.DownloadDone
+import androidx.compose.material.icons.rounded.Download
 import android.content.Intent
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.heightIn
@@ -90,13 +92,14 @@ internal fun WatchPage(
     s: PlayState, watched: Map<String, Prefs.Place>, onChapters: () -> Unit, onVideo: (Item) -> Unit, onNext: () -> Unit, onStay: () -> Unit, modifier: Modifier = Modifier,
     /** Whether its channel is followed; null when that isn't known. */ following: Boolean? = null, onFollow: () -> Unit = {}, onChannel: () -> Unit = {},
     /** Null without an account. */ onLike: ((Int) -> Unit)? = null, onSave: () -> Unit = {},
+    /** What the download button says; null leaves it out. */ download: String? = null, onDownload: () -> Unit = {},
     comments: Comments? = null, reading: Boolean = false, onRead: (Boolean) -> Unit = {}, low: Boolean = false,
 ) {
     val list = rememberLazyListState()
     LaunchedEffect(s.item?.video) { list.scrollToItem(0) }
     val head = @Composable {
         Heading(s)
-        Actions(s, onChapters, onLike, onSave)
+        Actions(s, onChapters, onLike, onSave, download, onDownload)
         if (s.countdown != null && s.next != null) NextCard(s.next, s.countdown, onNext, onStay, Modifier.fillMaxWidth().padding(horizontal = Edge).padding(bottom = 12.dp))
     }
     val card = @Composable { size: Modifier -> comments?.let { CommentsCard(it, reading, onRead, size.padding(horizontal = Edge)) } }
@@ -123,7 +126,7 @@ private fun Heading(s: PlayState) = Column(Modifier.padding(horizontal = Edge).p
 }
 
 @Composable
-private fun Actions(s: PlayState, onChapters: () -> Unit, onLike: ((Int) -> Unit)?, onSave: () -> Unit) {
+private fun Actions(s: PlayState, onChapters: () -> Unit, onLike: ((Int) -> Unit)?, onSave: () -> Unit, download: String?, onDownload: () -> Unit) {
     val a = s.about; val context = LocalContext.current
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = Edge).padding(bottom = 12.dp), Arrangement.spacedBy(8.dp)) {
         if (a != null && onLike != null) {
@@ -131,6 +134,7 @@ private fun Actions(s: PlayState, onChapters: () -> Unit, onLike: ((Int) -> Unit
             Pill(if (a.liked == 2) Icons.Rounded.ThumbDown else Icons.Outlined.ThumbDown, if (a.liked == 2) "Disliked" else "Dislike", a.liked == 2) { onLike(if (a.liked == 2) 0 else 2) }
             Pill(Icons.AutoMirrored.Rounded.PlaylistAdd, "Save", onClick = onSave)
         }
+        if (download != null && !s.live) Pill(if (download == "Downloaded") Icons.Rounded.DownloadDone else Icons.Rounded.Download, download, download == "Downloaded", onClick = onDownload)
         Pill(Icons.Rounded.Share, "Share") { context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "https://youtu.be/${s.item?.video}"), null)) }
         if (a != null && a.chapters.isNotEmpty()) Pill(Icons.AutoMirrored.Rounded.ViewList, "Chapters", onClick = onChapters)
     }

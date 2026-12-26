@@ -232,10 +232,10 @@ internal fun PlayerHost(playing: Playing, prefs: Prefs, subscriptions: Subscript
             s, watched, { ui.sheet = Sheet.CHAPTERS }, playing::open, playing::next, playing::stay,
             Modifier.offset(y = top + watchH).height((screenH - top - watchH).coerceAtLeast(0.dp)).graphicsLayer { alpha = (1f - motion.expand.value) * (1f - motion.mini.value); translationY = motion.mini.value * 96.dp.toPx() },
             following = maker?.let { m -> followed.any { it.id == m.id } }, onFollow = { maker?.let(subscriptions::toggle) }, onChannel = { maker?.let { motion.toMini(); onChannel(it) } },
-            onLike = if (signedIn) playing::like else null, onSave = { ui.sheet = Sheet.SAVE },
+            onLike = if (signedIn) playing::like else null, onSave = { ui.sheet = Sheet.SAVE }, download = downloadLabel(playing.downloads, s.item?.video), onDownload = { ui.sheet = Sheet.DOWNLOAD },
             comments = comments, reading = reading, onRead = { reading = it }, low = screenH - top - baseH < 400.dp,
         )
         if (motion.full && !motion.inPip && motion.reveal.value > 0f) NextOverlay(motion, haze, next, watched) { playing.open(it); motion.closeOverlay() }
     }
-    ui.sheet?.let { if (it == Sheet.SAVE) s.item?.video?.let { v -> SaveSheet(v) { ui.sheet = null } } else PlayerSheet(it, s, at, playing) { ui.sheet = null } }
+    ui.sheet?.let { if (it == Sheet.DOWNLOAD) DownloadSheet(s, playing.downloads) { ui.sheet = null } else if (it == Sheet.SAVE) s.item?.video?.let { v -> SaveSheet(v) { ui.sheet = null } } else PlayerSheet(it, s, at, playing) { ui.sheet = null } }
 }

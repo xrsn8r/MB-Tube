@@ -51,6 +51,7 @@ import kotlinx.serialization.Serializable
 @Serializable data object ChannelsRoute
 /** A playlist, or the history when there's no [id]. */
 @Serializable data class ListRoute(val title: String, val id: String? = null)
+@Serializable data object DownloadsRoute
 @Serializable data object SettingsRoute
 @Serializable data class ChannelRoute(val id: String, val title: String, val image: String? = null)
 
@@ -83,7 +84,8 @@ private fun BoxScope.Pages() {
                 composable<SubscriptionsRoute> { SubscriptionsScreen(play, channel, onAll = { nav.navigate(ChannelsRoute) { launchSingleTop = true } }) }
                 composable<ChannelsRoute> { ChannelsScreen(channel, onBack = { nav.popBackStack() }) }
                 composable<SearchRoute> { SearchScreen(play, channel) }
-                composable<YouRoute> { YouScreen(play, onList = { title, id -> nav.navigate(ListRoute(title, id)) { launchSingleTop = true } }) }
+                composable<YouRoute> { YouScreen(play, onList = { title, id -> nav.navigate(ListRoute(title, id)) { launchSingleTop = true } }, onDownloads = { nav.navigate(DownloadsRoute) { launchSingleTop = true } }) }
+                composable<DownloadsRoute> { DownloadsScreen(play, onBack = { nav.popBackStack() }) }
                 composable<ListRoute> { e -> val r = e.toRoute<ListRoute>(); ListScreen(r.title, r.id, play, onBack = { nav.popBackStack() }) }
                 composable<ChannelRoute> { e -> val r = e.toRoute<ChannelRoute>(); ChannelScreen(Channel(r.id, r.title, r.image), play, onBack = { nav.popBackStack() }) }
                 composable<SettingsRoute> { SettingsScreen(onBack = { nav.popBackStack() }) }

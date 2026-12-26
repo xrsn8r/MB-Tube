@@ -41,7 +41,7 @@ internal fun PlayerSheet(sheet: Sheet, s: PlayState, at: Long, playing: Playing,
         Sheet.SUBTITLES -> "Subtitles" to listOf(Choice("Off", s.offer.subtitles.none { it.on }) { playing.subtitles(null) }) + s.offer.subtitles.map { Choice(it.label, it.on) { playing.subtitles(it) } }
         Sheet.AUDIO -> "Spoken language" to s.offer.audio.map { Choice(it.label, it.on) { playing.audio(it) } }
         Sheet.SPEED -> "Speed" to SPEEDS.map { Choice(if (it == 1f) "Normal" else speedName(it), s.speed == it) { playing.speed(it) } }
-        Sheet.SAVE -> return
+        Sheet.SAVE, Sheet.DOWNLOAD -> return
         Sheet.CHAPTERS -> "Chapters" to s.about?.chapters.orEmpty().let { all -> val here = chapterAt(all, at); all.map { Choice(it.title, it == here, clock(it.startMs)) { playing.seekTo(it.startMs) } } }
     }
     ChoiceSheet(title, choices, onDismiss)

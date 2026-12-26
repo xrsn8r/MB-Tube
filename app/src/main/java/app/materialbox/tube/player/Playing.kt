@@ -2,6 +2,11 @@
 
 package app.materialbox.tube.player
 
+import androidx.media3.exoplayer.source.MergingMediaSource
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.common.MimeTypes
+import app.materialbox.tube.data.Downloads
+import app.materialbox.tube.data.Download
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
@@ -69,7 +74,7 @@ data class PlayState(
 }
 
 /** The one player of the app. It outlives the pages and the window: the notification and headphones use it too. */
-class Playing(private val app: Context, private val youtube: YouTube, http: OkHttpClient, private val prefs: Prefs, private val scope: CoroutineScope, /** Told how far a video was watched. */ private val onReached: (String, Long) -> Unit = { _, _ -> }, /** Told what a page says about its video. */ private val onAbout: (About) -> Unit = {}, /** Told about a video once it was really watched, a few seconds in. */ private val onWatched: (Item) -> Unit = {}) {
+class Playing(private val app: Context, private val youtube: YouTube, http: OkHttpClient, private val prefs: Prefs, private val scope: CoroutineScope, val downloads: Downloads, /** Told how far a video was watched. */ private val onReached: (String, Long) -> Unit = { _, _ -> }, /** Told what a page says about its video. */ private val onAbout: (About) -> Unit = {}, /** Told about a video once it was really watched, a few seconds in. */ private val onWatched: (Item) -> Unit = {}) {
     private val from = DefaultDataSource.Factory(app, OkHttpDataSource.Factory(http))
     private val _state = MutableStateFlow(PlayState())
     val state: StateFlow<PlayState> = _state
@@ -116,7 +121,8 @@ class Playing(private val app: Context, private val youtube: YouTube, http: OkHt
         val from = prefs.watched.value[id]?.atMs ?: item.leftAt()
         // The old video stops but stays loaded, so the notification lasts until the new one is there.
         _player.value?.stop()
-        _state.value = PlayState(item, speed = _state.value.speed, loading = true, playing = true)
+        val saved = downloads.saved(id)
+        _state.value = PlayState(item, about = saved?.about, segments = saved?.segments.orEmpty(), speed = _state.value.speed, loading = true, playing = true)
         prepare(); load(from)
         opening = scope.launch {
             launch { attempt { youtube.about(id) }.onSuccess { a -> _state.update { it.copy(about = a, next = nextOf(a)) }; if (_state.value.ended) ended() } }
@@ -135,7 +141,7 @@ class Playing(private val app: Context, private val youtube: YouTube, http: OkHt
         loading?.cancel(); asking = true; chosen = false; _at.value = at
         _state.update { it.copy(loading = true, trouble = null, ended = false, countdown = null) }
         loading = scope.launch {
-            attempt { youtube.video(item.video!!).let { it to source(it, item, this@Playing.from) } }.fold({ (video, source) ->
+            attempt { downloads.saved(item.video)?.let { it.video() to it.source(downloads, this@Playing.from) } ?: youtube.video(item.video!!).let { it to source(it, item, this@Playing.from) } }.fold({ (video, source) ->
                 val player = _player.value ?: return@fold
                 asking = false
                 _state.update { it.copy(video = video) }
@@ -325,6 +331,18 @@ class Playing(private val app: Context, private val youtube: YouTube, http: OkHt
 
 /** Where YouTube says it was left on another device, when it wasn't nearly over. */
 internal fun Item.leftAt(): Long = if (watched in 1..94 && durationMs > 0) durationMs * watched / 100 else 0
+
+/** A saved video, told the same way as one from YouTube. */
+internal fun Download.video() = Video(id, about?.title ?: item.title, about?.author, durationMs = durationMs, play = Video.Play("saved"), subtitles = subtitles)
+
+internal fun Download.source(files: Downloads, from: DataSource.Factory): MediaSource {
+    fun at(name: String) = files.file(id, name).toUri()
+    val media = MediaItem.Builder().setMediaId(id).setUri(at(picture!!)).setMediaMetadata(MediaMetadata.Builder().setTitle(about?.title ?: item.title).setArtist(about?.author).setArtworkUri(item.image?.toUri()).build())
+        // By name, as in the manifest SmartTube writes.
+        .setSubtitleConfigurations(subtitles.map { MediaItem.SubtitleConfiguration.Builder(at(it.url)).setMimeType(it.mime ?: MimeTypes.TEXT_VTT).setLanguage(it.name ?: it.language).build() }).build()
+    val shown = DefaultMediaSourceFactory(from).createMediaSource(media)
+    return if (sound == null) shown else MergingMediaSource(shown, ProgressiveMediaSource.Factory(from).createMediaSource(MediaItem.fromUri(at(sound))))
+}
 
 internal fun source(v: Video, item: Item, from: DataSource.Factory): MediaSource = v.play.run {
     val told = MediaMetadata.Builder().setTitle(v.title ?: item.title).setArtist(v.author).setArtworkUri(item.image?.toUri()).build()
