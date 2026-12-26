@@ -104,7 +104,7 @@ class PlaybackTest {
             until("what's next is known") { state.next != null }
             main { outside.seekToNext() }; until("the next one plays") { state.item?.video == "backn" && state.playing && !state.loading }
             assertEquals("Clip backn", main { outside.mediaMetadata.title.toString() })
-            main { playing.seekTo(39_000) }; until("the one after starts by itself") { state.item?.video == "backnn" && state.playing && !state.loading && playing.position > 300 }
+            main { playing.seekTo(36_000) }; until("the one after starts by itself") { state.item?.video == "backnn" && state.playing && !state.loading && playing.position > 300 }
         } finally { main { outside.release() } }
         scenario!!.moveToState(Lifecycle.State.RESUMED)
         until("the picture is back") { C.TRACK_TYPE_VIDEO !in playing.player.value!!.trackSelectionParameters.disabledTrackTypes }
@@ -124,7 +124,7 @@ class PlaybackTest {
         open("place"); main { playing.seekTo(20_000) }; until("it's there") { playing.position > 20_500 && !state.loading }
         main { playing.close() }; assertNotNull(app.container.prefs.watched.value["place"])
         open("place"); assertTrue("at ${main { playing.position }}", main { playing.position } >= 20_000)
-        main { playing.seekTo(39_500) }; until("it counts down to the next one") { state.countdown != null }; shot("ended")
+        main { playing.seekTo(36_000) }; until("it counts down to the next one") { state.countdown != null }; shot("ended")
         main { playing.stay() }; Thread.sleep(1_500); assertEquals("place", main { state.item?.video })
         Log.i("PlaybackTest", "finished ${app.container.prefs.watched.value.keys}"); assertNull(app.container.prefs.watched.value["place"])
     }

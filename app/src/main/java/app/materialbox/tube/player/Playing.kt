@@ -84,8 +84,9 @@ class Playing(private val app: Context, private val youtube: YouTube, http: OkHt
     var opened by mutableIntStateOf(0); private set
     var session: MediaSession? = null; private set
 
-    /** The window can show what comes next and count down to it. Otherwise the next one starts right away. */
-    var canAsk = false
+    /** The page or the fullscreen picture is up, which can count down to the next video. Otherwise that starts right away. */
+    var large = false
+    private val canAsk get() = seen && large
     /** The app is on screen, or the small window is. */
     var seen = true
         set(on) { if (field != on) { field = on; showPicture(on) } }

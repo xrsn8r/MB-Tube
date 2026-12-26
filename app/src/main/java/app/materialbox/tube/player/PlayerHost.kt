@@ -101,7 +101,7 @@ internal fun PlayerHost(playing: Playing, prefs: Prefs, /** Space to keep under 
             if (!activity.isChangingConfigurations) { playing.seen = false; if (prefs.choices.value.leaving == Leaving.PAUSE) playing.pause() }
         }
     }
-    SideEffect { playing.canAsk = playing.seen && !motion.inPip && !motion.isMini }
+    SideEffect { playing.large = !motion.inPip && !motion.isMini }
 
     val upright = (s.aspect ?: 1.78f) < 0.9f
     PlayerWindow(activity, motion, keepAwake = s.playing, upright = upright)
