@@ -1,5 +1,7 @@
 package app.materialbox.tube.ui
 
+import app.materialbox.tube.lineUpList
+import androidx.compose.material3.FilledTonalButton
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -214,15 +216,16 @@ fun ListScreen(title: String, id: String?, onVideo: (Item) -> Unit, onBack: () -
     val own = id == null && me == null
     LaunchedEffect(own) { if (!own) model.stream.start() }
     val s by model.stream.state.collectAsStateWithLifecycle()
-    VideoList(title, if (own) StreamState(here, more = false) else s, watched, model.stream::more, model.stream::refresh, onVideo, onBack)
+    VideoList(title, if (own) StreamState(here, more = false) else s, watched, model.stream::more, model.stream::refresh, onVideo, onBack, if (id == null) null else ({ val all = s.videos; container.playing.playAll(all); if (s.more) container.lineUpList(id, all.mapTo(HashSet()) { it.video }) }))
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun VideoList(title: String, s: StreamState, watched: Map<String, Prefs.Place>, onMore: () -> Unit, onAgain: () -> Unit, onVideo: (Item) -> Unit, onBack: () -> Unit) = GlassPage({
+internal fun VideoList(title: String, s: StreamState, watched: Map<String, Prefs.Place>, onMore: () -> Unit, onAgain: () -> Unit, onVideo: (Item) -> Unit, onBack: () -> Unit, /** Plays the whole list. */ onAll: (() -> Unit)? = null) = GlassPage({
     Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = Edge, top = 12.dp, bottom = 4.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         IconButton(onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
-        Text(title, style = MaterialTheme.typography.headlineMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (onAll != null && s.videos.isNotEmpty()) FilledTonalButton(onAll) { Text("Play all") }
     }
 }) { top ->
     val list = rememberLazyListState(); WhenNearEnd(list, s.videos.size, onMore)

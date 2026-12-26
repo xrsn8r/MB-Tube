@@ -1,5 +1,7 @@
 package app.materialbox.tube.ui
 
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.outlined.Bolt
 import android.os.Build
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -72,7 +74,7 @@ internal val NavBarControlHeight = 64.dp
 /** What the bar takes from the bottom of a page, with its margin. */
 internal val NavBarSpace = NavBarControlHeight + 12.dp
 
-internal val Tabs = listOf(NavBarItem("Home", Icons.Outlined.Home, Icons.Rounded.Home), NavBarItem("Subscriptions", Icons.Outlined.Subscriptions, Icons.Rounded.Subscriptions), NavBarItem("You", Icons.Outlined.AccountCircle, Icons.Rounded.AccountCircle))
+internal val Tabs = listOf(NavBarItem("Home", Icons.Outlined.Home, Icons.Rounded.Home), NavBarItem("Shorts", Icons.Outlined.Bolt, Icons.Rounded.Bolt), NavBarItem("Subscriptions", Icons.Outlined.Subscriptions, Icons.Rounded.Subscriptions), NavBarItem("You", Icons.Outlined.AccountCircle, Icons.Rounded.AccountCircle))
 
 /** The room at each side of a small player that sits between the [compact][FloatingNavBar] bar's two buttons. */
 internal val NavBarCompactInset = 16.dp + NavBarControlHeight + 12.dp

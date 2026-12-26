@@ -1,17 +1,16 @@
 package app.materialbox.tube.player
 
-import androidx.compose.material.icons.rounded.DownloadDone
-import androidx.compose.material.icons.rounded.Download
-import android.content.Intent
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
+import app.materialbox.tube.ui.number
+import app.materialbox.tube.data.age
+import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,12 +26,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
-import androidx.compose.material.icons.automirrored.rounded.ViewList
 import androidx.compose.material.icons.outlined.ThumbDown
 import androidx.compose.material.icons.outlined.ThumbUp
 import androidx.compose.material.icons.rounded.Share
@@ -40,13 +36,10 @@ import androidx.compose.material.icons.rounded.ThumbDown
 import androidx.compose.material.icons.rounded.ThumbUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,9 +49,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -75,7 +66,6 @@ import app.materialbox.tube.ui.part
 import app.materialbox.tube.ui.rememberPowerSave
 import app.materialbox.tube.ui.videoCards
 import app.materialbox.tube.ui.videos
-import coil3.compose.AsyncImage
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.blur.hazeBlur
@@ -83,33 +73,30 @@ import dev.chrisbanes.haze.blur.materials.HazeMaterials
 import kotlin.math.roundToInt
 
 /**
- * Everything below the player. What the video is, what can be done with it, its channel and its description stay put; the
- * comments and what to watch next scroll under them. Opened comments take the place of everything but the title and the
- * buttons. In a [low] window all of it scrolls.
+ * Everything below the player. What the video is, its channel, the buttons and the comments stay put; what to watch next
+ * scrolls under them. Opened comments take its place. In a [low] window all of it scrolls.
  */
 @Composable
 internal fun WatchPage(
-    s: PlayState, watched: Map<String, Prefs.Place>, onChapters: () -> Unit, onVideo: (Item) -> Unit, onNext: () -> Unit, onStay: () -> Unit, modifier: Modifier = Modifier,
+    s: PlayState, watched: Map<String, Prefs.Place>, /** Opens one of the sheets. */ onSheet: (Sheet) -> Unit, onVideo: (Item) -> Unit, onNext: () -> Unit, onStay: () -> Unit, modifier: Modifier = Modifier,
     /** Whether its channel is followed; null when that isn't known. */ following: Boolean? = null, onFollow: () -> Unit = {}, onChannel: () -> Unit = {},
-    /** Null without an account. */ onLike: ((Int) -> Unit)? = null, onSave: () -> Unit = {},
-    /** What the download button says; null leaves it out. */ download: String? = null, onDownload: () -> Unit = {},
+    /** Null without an account. */ onLike: ((Int) -> Unit)? = null, onShare: () -> Unit = {}, queue: List<Item> = emptyList(),
     comments: Comments? = null, reading: Boolean = false, onRead: (Boolean) -> Unit = {}, low: Boolean = false,
 ) {
     val list = rememberLazyListState()
     LaunchedEffect(s.item?.video) { list.scrollToItem(0) }
     val head = @Composable {
-        Heading(s)
-        Actions(s, onChapters, onLike, onSave, download, onDownload)
-        if (s.countdown != null && s.next != null) NextCard(s.next, s.countdown, onNext, onStay, Modifier.fillMaxWidth().padding(horizontal = Edge).padding(bottom = 12.dp))
+        Heading(s) { onSheet(Sheet.ABOUT) }
+        Actions(s, following, onFollow, onChannel, onLike, onShare) { onSheet(Sheet.MORE) }
+        if (s.countdown != null && s.next != null) NextCard(s.next, s.countdown, onNext, onStay, Modifier.fillMaxWidth().padding(horizontal = Edge).padding(bottom = Gap))
     }
     val card = @Composable { size: Modifier -> comments?.let { CommentsCard(it, reading, onRead, size.padding(horizontal = Edge)) } }
     Column(modifier.fillMaxSize()) {
-        if (!low) head()
-        if (!low && !reading && s.about != null) { About(s, following, onFollow, onChannel); Spacer(Modifier.height(Gap)) }
-        if (reading) card(Modifier.weight(1f, fill = false))
-        if (!reading) LazyColumn(Modifier.fillMaxWidth().weight(1f), list, contentPadding = PaddingValues(bottom = bottomPadding().calculateBottomPadding()), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-            if (low) item("head") { Column { head(); if (s.about != null) About(s, following, onFollow, onChannel) } }
-            if (comments != null) item("comments") { card(Modifier) }
+        if (!low) { head(); card(if (reading) Modifier.weight(1f, fill = false) else Modifier.padding(bottom = Gap)) }
+        else if (reading) card(Modifier.weight(1f, fill = false))
+        if (!reading) LazyColumn(Modifier.fillMaxWidth().weight(1f), list, contentPadding = PaddingValues(top = 4.dp, bottom = bottomPadding().calculateBottomPadding()), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+            if (low) item("head") { Column { head(); card(Modifier) } }
+            if (queue.isNotEmpty()) item("queue") { QueueRow(queue) { onSheet(Sheet.QUEUE) } }
             val next = videos(s.about?.next.orEmpty())
             if (next.isNotEmpty()) item("next") { Text("Up next", Modifier.padding(horizontal = Edge), style = MaterialTheme.typography.titleLarge) }
             videoCards(next, watched, onVideo)
@@ -117,51 +104,43 @@ internal fun WatchPage(
     }
 }
 
+/** The title, and in one line who made it and how it's doing. All of it opens the details. */
 @Composable
-private fun Heading(s: PlayState) = Column(Modifier.padding(horizontal = Edge).padding(top = 12.dp, bottom = 12.dp), Arrangement.spacedBy(2.dp)) {
-    val a = s.about
+private fun Heading(s: PlayState, onMore: () -> Unit) = Column(Modifier.fillMaxWidth().clickable(enabled = s.about != null, onClickLabel = "Show details", onClick = onMore).padding(horizontal = Edge).padding(top = 12.dp, bottom = 8.dp), Arrangement.spacedBy(4.dp)) {
+    val a = s.about; val soft = MaterialTheme.colorScheme.onSurfaceVariant
     Text(a?.title ?: s.item?.title.orEmpty(), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-    val line = if (a == null) s.item?.line() else listOfNotNull(a.author, a.views, a.published?.removePrefix("Published on ")).filter { it.isNotBlank() }.joinToString(" \u00b7 ")
-    Text(line.orEmpty(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-}
-
-@Composable
-private fun Actions(s: PlayState, onChapters: () -> Unit, onLike: ((Int) -> Unit)?, onSave: () -> Unit, download: String?, onDownload: () -> Unit) {
-    val a = s.about; val context = LocalContext.current
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = Edge).padding(bottom = 12.dp), Arrangement.spacedBy(8.dp)) {
-        if (a != null && onLike != null) {
-            Pill(if (a.liked == 1) Icons.Rounded.ThumbUp else Icons.Outlined.ThumbUp, a.likes?.takeIf { it.isNotBlank() } ?: if (a.liked == 1) "Liked" else "Like", a.liked == 1, if (a.liked == 1) "Liked" else "Like") { onLike(if (a.liked == 1) 0 else 1) }
-            Pill(if (a.liked == 2) Icons.Rounded.ThumbDown else Icons.Outlined.ThumbDown, if (a.liked == 2) "Disliked" else "Dislike", a.liked == 2) { onLike(if (a.liked == 2) 0 else 2) }
-            Pill(Icons.AutoMirrored.Rounded.PlaylistAdd, "Save", onClick = onSave)
-        }
-        if (download != null && !s.live) Pill(if (download == "Downloaded") Icons.Rounded.DownloadDone else Icons.Rounded.Download, download, download == "Downloaded", onClick = onDownload)
-        Pill(Icons.Rounded.Share, "Share") { context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "https://youtu.be/${s.item?.video}"), null)) }
-        if (a != null && a.chapters.isNotEmpty()) Pill(Icons.AutoMirrored.Rounded.ViewList, "Chapters", onClick = onChapters)
+    if (a == null) Text(s.item?.line().orEmpty(), style = MaterialTheme.typography.bodyMedium, color = soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    else Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(a.author.orEmpty(), Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        for (t in listOfNotNull(a.likes.number()?.let { "$it likes" }, a.views.number(), a.age())) Text(t, style = MaterialTheme.typography.bodyMedium, color = soft, maxLines = 1)
+        Text("more", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 
 @Composable
-private fun About(s: PlayState, following: Boolean?, onFollow: () -> Unit, onChannel: () -> Unit) = Column(Modifier.padding(horizontal = Edge), Arrangement.spacedBy(12.dp)) {
-    val a = s.about ?: return@Column
-    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-        Row(Modifier.weight(1f).clip(MaterialTheme.shapes.large).clickable(enabled = following != null, onClick = onChannel), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-            Face(a.author.orEmpty(), a.authorImage, 44.dp)
-            Column { Text(a.author.orEmpty(), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis); a.subscribers?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
-        }
-        if (following != null) FollowButton(following, onFollow)
+private fun Actions(s: PlayState, following: Boolean?, onFollow: () -> Unit, onChannel: () -> Unit, onLike: ((Int) -> Unit)?, onShare: () -> Unit, onMore: () -> Unit) = Row(Modifier.fillMaxWidth().padding(start = Edge, end = 4.dp, bottom = Gap).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+    val a = s.about
+    if (a != null) Box(Modifier.clip(CircleShape).clickable(enabled = following != null, onClickLabel = "Open the channel", onClick = onChannel)) { Face(a.author.orEmpty(), a.authorImage, 40.dp) }
+    Box(Modifier.weight(1f).padding(horizontal = 12.dp)) { if (following != null) FollowButton(following, onFollow) }
+    if (a != null && onLike != null) {
+        Act(if (a.liked == 1) Icons.Rounded.ThumbUp else Icons.Outlined.ThumbUp, if (a.liked == 1) "Liked" else "Like") { onLike(if (a.liked == 1) 0 else 1) }
+        Act(if (a.liked == 2) Icons.Rounded.ThumbDown else Icons.Outlined.ThumbDown, if (a.liked == 2) "Disliked" else "Dislike") { onLike(if (a.liked == 2) 0 else 2) }
     }
-    if (!a.description.isNullOrBlank()) {
-        var open by remember(s.item?.video) { mutableStateOf(false) }
-        Text(
-            a.description, Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(watchSurface()).clickable(onClickLabel = if (open) "Show less" else "Show more") { open = !open }.animateContentSize().then(if (open) Modifier.heightIn(max = 280.dp).verticalScroll(rememberScrollState()) else Modifier).padding(16.dp),
-            MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium, maxLines = if (open) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis,
-        )
-    }
+    Act(Icons.Outlined.Share, "Share", onShare)
+    Act(Icons.Rounded.MoreHoriz, "More", onMore)
 }
 
 @Composable
-private fun Pill(icon: ImageVector, label: String, on: Boolean = false, /** What it does, when [label] doesn't say. */ says: String? = null, onClick: () -> Unit) = Surface(onClick, shape = CircleShape, color = if (on) MaterialTheme.colorScheme.secondaryContainer else watchSurface(), contentColor = if (on) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface) {
-    Row(Modifier.height(40.dp).padding(start = 12.dp, end = 16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Icon(icon, says, Modifier.size(20.dp)); Text(label, style = MaterialTheme.typography.labelLarge) }
+private fun Act(icon: ImageVector, says: String, onClick: () -> Unit) = IconButton(onClick) { Icon(icon, says) }
+
+/** What was lined up, and the first of it. */
+@Composable
+private fun QueueRow(queue: List<Item>, onClick: () -> Unit) = Row(
+    Modifier.fillMaxWidth().padding(horizontal = Edge).clip(MaterialTheme.shapes.large).background(watchSurface()).clickable(onClickLabel = "Open the queue", onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp),
+    Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
+) {
+    Icon(Icons.AutoMirrored.Rounded.PlaylistPlay, null)
+    Column(Modifier.weight(1f)) { Text("Queue \u00b7 ${queue.size}", style = MaterialTheme.typography.titleSmall); Text(queue.first().title, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) }
 }
 
 /** Between what stays put and what scrolls away under it. */

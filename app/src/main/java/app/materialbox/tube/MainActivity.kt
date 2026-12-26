@@ -1,5 +1,6 @@
 package app.materialbox.tube
 
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -21,6 +22,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(navigationBarStyle = SystemBarStyle.auto(0, 0))
         super.onCreate(savedInstanceState)
+        // Coming back from the recent apps brings the old one again.
+        if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) take(intent)
         setContent {
             CompositionLocalProvider(LocalAppContainer provides container) {
                 val choices by container.prefs.choices.collectAsStateWithLifecycle()
@@ -35,6 +38,9 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); take(intent) }
+    private fun take(intent: Intent) { (if (intent.action == Intent.ACTION_SEND) intent.getStringExtra(Intent.EXTRA_TEXT) else if (intent.action == Intent.ACTION_VIEW) intent.dataString else null)?.let { container.link.value = it } }
 
     override fun onStart() { super.onStart(); container.updates.appOpened(); container.cores.appOpened(); container.accounts.check(); container.downloads.start() }
 }

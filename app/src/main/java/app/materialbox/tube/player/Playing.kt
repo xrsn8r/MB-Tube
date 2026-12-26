@@ -74,6 +74,9 @@ data class PlayState(
     val live get() = video?.live ?: item?.live ?: false
 }
 
+/** When the player stops by itself; no [until] means at the end of the video. */
+data class Sleep(val until: Long? = null)
+
 /** The one player of the app. It outlives the pages and the window: the notification and headphones use it too. */
 class Playing(private val app: Context, private val youtube: YouTube, http: OkHttpClient, private val prefs: Prefs, private val scope: CoroutineScope, val downloads: Downloads, /** Told how far a video was watched. */ private val onReached: (String, Long) -> Unit = { _, _ -> }, /** Told what a page says about its video. */ private val onAbout: (About) -> Unit = {}, /** Told about a video once it was really watched, a few seconds in. */ private val onWatched: (Item) -> Unit = {}) {
     private val from = DefaultDataSource.Factory(app, OkHttpDataSource.Factory(http))
@@ -87,10 +90,19 @@ class Playing(private val app: Context, private val youtube: YouTube, http: OkHt
     val notices: SharedFlow<String> = _notices.asSharedFlow()
     private val _player = MutableStateFlow<ExoPlayer?>(null)
     val player: StateFlow<ExoPlayer?> = _player
+    private val _queue = MutableStateFlow<List<Item>>(emptyList())
+    /** What someone lined up. It plays before anything YouTube suggests. */
+    val queue: StateFlow<List<Item>> = _queue
+    private val _sleep = MutableStateFlow<Sleep?>(null)
+    val sleep: StateFlow<Sleep?> = _sleep
+    private var sleeping: Job? = null
     /** Goes up each time someone opens a video, to bring the player up. */
     var opened by mutableIntStateOf(0); private set
     /** The last of [opened] that brought the player up. */
     internal var raised = 0
+    /** Goes up when a page has to be seen, to make the player small. */
+    var aside by mutableIntStateOf(0); private set
+    fun stepAside() { aside++ }
     /** A video from before, where it was left. Nothing of it is loaded until it's wanted. */
     var waiting = false; private set
     private var kept: Kept<List<Item>>? = null
@@ -117,36 +129,74 @@ class Playing(private val app: Context, private val youtube: YouTube, http: OkHt
 
     val position: Long get() = if (asking || waiting) _at.value else _player.value?.currentPosition ?: 0
 
-    fun open(item: Item) {
+    /** From where it was left, or [at] a moment. */
+    fun open(item: Item, at: Long? = null) {
         opened++
         if (item.video == null) return
-        if (item.video == _state.value.item?.video) return wake()
-        start(item)
+        if (item.video != _state.value.item?.video) return start(item, at = at)
+        if (at != null) _at.value = at
+        if (waiting) _state.value.item?.let { start(it, back = true, at = at) } else if (at != null) seekTo(at)
     }
 
+    /** All of these, one after the other. */
+    fun playAll(items: List<Item>) {
+        val first = items.firstOrNull { it.video != null } ?: return
+        open(first); line { items.filter { it.video != null && it.video != first.video }.distinctBy { it.video } }
+    }
+
+    fun playNext(item: Item) = lineUp(item) { listOf(item) + it }
+    fun addToQueue(item: Item) = lineUp(item) { it + item }
+    /** With nothing open it plays right away. */
+    private fun lineUp(item: Item, how: (List<Item>) -> List<Item>) {
+        val open = _state.value.item
+        if (open == null) open(item) else if (open.video != item.video) { val done = _state.value.ended; line { all -> how(all.filter { it.video != item.video }) }; if (done) next() }
+    }
+    /** More of what's already playing, unless that was closed. */
+    fun goOnWith(items: List<Item>) { val open = _state.value.item ?: return; line { all -> (all + items.filter { it.video != null && it.video != open.video }).distinctBy { it.video } } }
+    fun moveInQueue(id: String, to: Int) = line { all -> val one = all.firstOrNull { it.video == id }; if (one == null) all else (all - one).toMutableList().apply { add(to.coerceIn(0, size), one) } }
+    fun removeFromQueue(id: String) = line { all -> all.filter { it.video != id } }
+    fun clearQueue() = line { emptyList() }
+    /** Plays this one now. Those before it are passed over. */
+    fun jumpTo(id: String) { val all = _queue.value; val n = all.indexOfFirst { it.video == id }; if (n >= 0) { _queue.value = all.drop(n + 1); start(all[n]) } }
+    private fun line(how: (List<Item>) -> List<Item>) { _queue.update(how); _state.update { it.copy(next = coming(it)) }; keepOpen() }
+
+    /** Stops after this many minutes. */
+    fun sleepIn(minutes: Int) {
+        awake(); _sleep.value = Sleep(System.currentTimeMillis() + minutes * 60_000L)
+        sleeping = scope.launch {
+            delay(minutes * 60_000L)
+            // Quieter first, so it doesn't wake anyone up by stopping.
+            try { if (_state.value.playing) for (n in FADE downTo 0) { _player.value?.volume = n / FADE.toFloat(); delay(250) }; stay(); pause() } finally { _player.value?.volume = 1f }
+            _sleep.value = null
+        }
+    }
+    fun sleepAtEnd() { awake(); _sleep.value = Sleep() }
+    fun awake() { sleeping?.cancel(); sleeping = null; _sleep.value = null }
+
     /** Remembers the open video in [place], and brings back the one that's there. */
-    internal fun remember(place: Kept<List<Item>>) { kept = place; place.state.value.firstOrNull()?.let(::wait) }
-    private fun wait(item: Item) { val at = prefs.watched.value[item.video]; waiting = true; _at.value = at?.atMs ?: 0; _state.update { PlayState(item, speed = it.speed, lengthMs = at?.lengthMs ?: 0) } }
+    internal fun remember(place: Kept<List<Item>>) { kept = place; place.state.value.let { all -> all.firstOrNull()?.let { _queue.value = all.drop(1); wait(it) } } }
+    private fun wait(item: Item) { val at = prefs.watched.value[item.video]; waiting = true; _at.value = at?.atMs ?: 0; _state.update { PlayState(item, speed = it.speed, lengthMs = at?.lengthMs ?: 0, next = _queue.value.firstOrNull()) } }
+    private fun keepOpen() { val s = _state.value; kept?.change { if (s.item == null || (s.ended && _queue.value.isEmpty())) emptyList() else listOf(s.item) + _queue.value } }
     /** Goes on with a video from before. */
     fun wake() { if (waiting) _state.value.item?.let { start(it, back = true) } }
 
     /** The app was closed: everything stops, but the video is still there next time. */
-    fun leave() { val s = _state.value; close(); raised = opened; if (s.item != null && !s.ended) { kept?.change { listOf(s.item) }; wait(s.item) } }
+    fun leave() { val s = _state.value; val q = _queue.value; close(); raised = opened; if (s.item != null && !s.ended) { _queue.value = q; wait(s.item); keepOpen() } }
 
     /** [back] goes to the one before, which then isn't counted as watched. */
-    private fun start(item: Item, back: Boolean = false) {
+    private fun start(item: Item, back: Boolean = false, at: Long? = null) {
         val id = item.video ?: return
         save()
         if (!back) _state.value.item?.let { history.addLast(it); if (history.size > 50) history.removeFirst() }
-        opening?.cancel(); counting?.cancel(); skipped.clear(); retried = false; waiting = false; kept?.change { listOf(item) }
-        val from = prefs.watched.value[id]?.atMs ?: item.leftAt()
+        opening?.cancel(); counting?.cancel(); skipped.clear(); retried = false; waiting = false; _queue.update { all -> all.filter { it.video != id } }
+        val from = at ?: prefs.watched.value[id]?.atMs ?: item.leftAt()
         // The old video stops but stays loaded, so the notification lasts until the new one is there.
         _player.value?.stop()
         val saved = downloads.saved(id)
-        _state.value = PlayState(item, about = saved?.about, segments = saved?.segments.orEmpty(), speed = _state.value.speed, loading = true, playing = true)
-        prepare(); load(from)
+        _state.value = PlayState(item, about = saved?.about, segments = saved?.segments.orEmpty(), speed = _state.value.speed, loading = true, playing = true, next = _queue.value.firstOrNull())
+        keepOpen(); prepare(); load(from)
         opening = scope.launch {
-            launch { attempt { youtube.about(id) }.onSuccess { a -> _state.update { it.copy(about = a, next = nextOf(a)) }; if (_state.value.ended) ended() } }
+            launch { attempt { youtube.about(id) }.onSuccess { a -> _state.update { it.copy(item = it.item?.named(a), about = a, next = _queue.value.firstOrNull() ?: nextOf(a)) }; if (item.title.isEmpty()) keepOpen(); if (_state.value.ended) ended() } }
             launch { if (prefs.choices.value.skipping != Skipping.OFF) attempt { youtube.segments(id) }.onSuccess { s -> _state.update { it.copy(segments = s) } } }
         }
     }
@@ -156,6 +206,8 @@ class Playing(private val app: Context, private val youtube: YouTube, http: OkHt
         val seen = history.mapTo(HashSet()) { it.video } + _state.value.item?.video
         return (listOfNotNull(a.upNext) + a.next.flatMap { it.items }).firstOrNull { it.video != null && it.video !in seen && !it.live && !it.short }
     }
+
+    private fun coming(s: PlayState) = _queue.value.firstOrNull() ?: s.about?.let(::nextOf)
 
     private fun load(at: Long) {
         val item = _state.value.item ?: return
@@ -202,7 +254,7 @@ class Playing(private val app: Context, private val youtube: YouTube, http: OkHt
     fun next() { _state.value.next?.let(::start) }
     val hasPrevious get() = history.isNotEmpty()
     /** Back to the start, or to the video before when it only just began. */
-    fun previous() { if (position > 5_000 || history.isEmpty()) seekTo(0) else start(history.removeLast(), back = true) }
+    fun previous() { if (position > 5_000 || history.isEmpty()) seekTo(0) else { val now = _state.value.item; val before = history.removeLast(); start(before, back = true); if (_queue.value.isNotEmpty() && now != null) line { listOf(now) + it } } }
     /** Leaves the ended video as it is. */
     fun stay() { counting?.cancel(); _state.update { it.copy(countdown = null) } }
 
@@ -236,7 +288,7 @@ class Playing(private val app: Context, private val youtube: YouTube, http: OkHt
     fun keep() { _state.value.segment?.let { s -> skipped += s; _state.update { it.copy(segment = null) } } }
 
     fun close() {
-        save(); waiting = false; kept?.change { emptyList() }
+        save(); awake(); waiting = false; _queue.value = emptyList(); kept?.change { emptyList() }
         listOf(opening, loading, ticking, counting).forEach { it?.cancel() }; ticking = null; asking = false; hurried = false; history.clear()
         session?.let { PlaybackService.withdraw(app, it) }; session = null
         _player.value.let { p -> _player.value = null; p?.release() }
@@ -317,10 +369,12 @@ class Playing(private val app: Context, private val youtube: YouTube, http: OkHt
     }
 
     private fun ended() {
-        val next = _state.value.next
-        if (next == null || !prefs.choices.value.autoplay || counting?.isActive == true) return
+        // The video someone wanted to fall asleep with.
+        if (_sleep.value?.until == null && _sleep.value != null) return awake()
+        val next = _state.value.next; val queued = _queue.value.isNotEmpty()
+        if (next == null || (!prefs.choices.value.autoplay && !queued) || counting?.isActive == true) return
         counting = scope.launch {
-            if (canAsk) for (left in COUNTDOWN downTo 1) { _state.update { it.copy(countdown = left) }; delay(1_000) }
+            if (canAsk && !queued) for (left in COUNTDOWN downTo 1) { _state.update { it.copy(countdown = left) }; delay(1_000) }
             start(next)
         }
     }
@@ -329,7 +383,7 @@ class Playing(private val app: Context, private val youtube: YouTube, http: OkHt
         val s = _state.value; val id = s.item?.video ?: return
         savedAt = System.currentTimeMillis()
         if (asking || waiting) return
-        kept?.change { if (s.ended) emptyList() else listOf(s.item) }
+        keepOpen()
         val at = if (s.ended) s.lengthMs else _player.value?.currentPosition ?: return
         if (s.lengthMs > 0) prefs.reached(id, at, s.lengthMs)
         if (at >= 10_000) { onWatched(s.item); if (!s.live) onReached(id, at) }
@@ -356,9 +410,13 @@ class Playing(private val app: Context, private val youtube: YouTube, http: OkHt
 
     private companion object {
         const val COUNTDOWN = 5
+        const val FADE = 16
         const val OFFER_MS = 8_000
     }
 }
+
+/** Something opened from a link has no title until YouTube tells it. */
+private fun Item.named(a: About) = if (title.isNotEmpty()) this else copy(title = a.title.orEmpty(), about = listOfNotNull(a.author, a.views).joinToString(" • ").ifEmpty { null })
 
 /** Where YouTube says it was left on another device, when it wasn't nearly over. */
 internal fun Item.leftAt(): Long = if (watched in 1..94 && durationMs > 0) durationMs * watched / 100 else 0

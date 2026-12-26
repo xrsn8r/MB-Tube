@@ -49,6 +49,7 @@ class AppTest {
     private val id = "UC" + "a".repeat(22)
 
     @Volatile private var entered = false
+    @Volatile private var pages = 0
     private val told = ArrayList<String>()
 
     @Before fun start() {
@@ -66,6 +67,8 @@ class AppTest {
                 "channel" -> """{"ok":[{"title":"Videos","items":[${v("hers")}]},{"title":"Posts","items":[]}]}"""
                 "feed" -> """{"ok":{"items":[${v("newest").dropLast(1)},"published":${System.currentTimeMillis() - 7_200_000}}]}}"""
                 "about" -> """{"ok":{"title":"About it","author":"Ivy Lane","chapters":[{"title":"Opening","startMs":0},{"title":"The middle","startMs":60000}]}}"""
+                "shorts" -> """{"ok":{"items":[{"video":"short${++pages}","title":"","short":true},{"video":"short${++pages}","title":"","short":true}],"list":"more"}}"""
+                "channelAt" -> """{"ok":{"id":"$id"}}"""
                 "tags" -> """{"ok":[]}"""
                 else -> """{"error":{"kind":"offline","message":"x"}}"""
             }
@@ -75,10 +78,11 @@ class AppTest {
     @org.junit.After fun stop() = rule.runOnUiThread { container.playing.close() }
 
     private fun wait(text: String) = rule.waitUntilAtLeastOneExists(hasText(text), 5_000)
+    private fun waitFor(says: String) = rule.waitUntilAtLeastOneExists(hasContentDescription(says), 5_000)
 
     @Test fun theBarMakesRoomWhileScrolling() {
         rule.setContent { CompositionLocalProvider(LocalAppContainer provides container) { TubeTheme { AppRoot() } } }
-        wait("Video popular news"); rule.onNodeWithText("Video popular news").performClick(); wait("Chapters")
+        wait("Video popular news"); rule.onNodeWithText("Video popular news").performClick(); waitFor("More")
         rule.onAllNodes(hasContentDescription("Minimise"))[0].performClick(); rule.waitUntilAtLeastOneExists(hasContentDescription("Close player"), 5_000); shoot("bar")
         val list = rule.onAllNodes(androidx.compose.ui.test.hasScrollToIndexAction()).onLast()
         list.performTouchInput { swipeUp(bottom * 0.7f, bottom * 0.3f) }; rule.waitUntilAtLeastOneExists(hasContentDescription("Show tabs"), 5_000)
@@ -100,7 +104,7 @@ class AppTest {
     @Test fun choosesInASheet() {
         rule.setContent { CompositionLocalProvider(LocalAppContainer provides container) { TubeTheme { AppRoot() } } }
         wait("Video popular news"); rule.onNodeWithText("Video popular news").performClick()
-        wait("Chapters"); rule.onNodeWithText("Chapters").performClick(); wait("The middle"); rule.waitForIdle()
+        waitFor("More"); rule.onNodeWithContentDescription("More").performClick(); wait("Chapters"); rule.onNodeWithText("Chapters").performClick(); wait("The middle"); rule.waitForIdle()
         System.getenv("MB_SHOTS")?.let { dir -> java.io.File(dir, "tube-sheet.png").outputStream().use { o -> rule.onNode(androidx.compose.ui.test.isDialog()).captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 90, o) } }
         rule.onNodeWithText("The middle").performClick(); rule.waitUntilDoesNotExist(hasText("The middle"), 5_000)
     }
@@ -142,6 +146,41 @@ class AppTest {
         half("back-settings", { rule.onNodeWithContentDescription("Settings").performClick() }, "SponsorBlock")
     }
 
+    @Test fun swipesThroughShorts() {
+        rule.setContent { CompositionLocalProvider(LocalAppContainer provides container) { TubeTheme { AppRoot() } } }
+        rule.onNodeWithContentDescription("Shorts").performClick(); wait("About it"); rule.waitForIdle()
+        val feed = container.shorts; assertEquals(0, feed.at); assertTrue(feed.state.value.items.size >= 4); assertEquals(feed.state.value.items.size, feed.state.value.items.map { it.video }.toSet().size)
+        // Without an account a like stays on the phone.
+        rule.onNodeWithContentDescription("Like").performClick(); waitFor("Liked"); assertTrue(told.isEmpty()); shoot("shorts")
+        rule.onRoot().performTouchInput { swipeUp(bottom * 0.7f, bottom * 0.2f) }; rule.waitUntil(5_000) { feed.at == 1 }
+        rule.onNodeWithContentDescription("Home").performClick(); wait("Video popular news")
+        rule.onNodeWithContentDescription("Shorts").performClick(); rule.waitForIdle(); assertEquals("It's where it was", 1, feed.at)
+    }
+
+    @Test fun opensLinksFromOtherApps() {
+        rule.setContent { CompositionLocalProvider(LocalAppContainer provides container) { TubeTheme { AppRoot() } } }
+        wait("Video popular news")
+        fun open(link: String) { rule.runOnUiThread { container.link.value = link }; rule.waitUntil(5_000) { container.link.value == null }; rule.waitForIdle() }
+        open("Look at this! https://youtu.be/abcdefghijk?t=90"); assertEquals("abcdefghijk", container.playing.state.value.item?.video); wait("About it")
+        open("https://www.youtube.com/shorts/ABCDEFGHIJK"); waitFor("Close player"); rule.onNodeWithContentDescription("Shorts").assertIsSelected(); assertEquals("ABCDEFGHIJK", container.shorts.state.value.items.first().video)
+        open("https://youtube.com/@ivy"); wait("Video hers")
+        open("https://www.youtube.com/playlist?list=PLabc"); wait("Play all"); shoot("playlist"); rule.onNodeWithText("Play all").performClick(); rule.waitUntil(5_000) { container.playing.state.value.item?.video == "kept" }
+    }
+
+    @Test fun linesUpFromAnyList() {
+        rule.setContent { CompositionLocalProvider(LocalAppContainer provides container) { TubeTheme { AppRoot() } } }
+        wait("Video popular news"); rule.runOnUiThread { container.playing.open(Item("first", title = "First")); container.playing.addToQueue(Item("second", title = "Second")) }
+        waitFor("Minimise"); rule.onAllNodes(hasContentDescription("Minimise"))[0].performClick(); waitFor("Close player")
+        rule.onNodeWithContentDescription("More for Video popular news").performClick(); wait("Play next"); sheet("menu"); rule.onNodeWithText("Play next").performClick()
+        assertEquals(listOf("popular news", "second"), container.playing.queue.value.map { it.video })
+        rule.runOnUiThread { container.playing.open(Item("third", title = "Third")) }; waitFor("More"); shoot("watch-queue"); rule.onNodeWithContentDescription("More").performClick(); wait("Sleep timer"); sheet("more")
+        rule.onNodeWithText("Sleep timer").performClick(); wait("After this video"); rule.onNodeWithText("After this video").performClick(); assertTrue(container.playing.sleep.value != null)
+        rule.waitUntilDoesNotExist(hasText("30 minutes"), 5_000); rule.onNodeWithContentDescription("More").performClick(); wait("Queue"); rule.onNodeWithText("Queue").performClick(); wait("Clear"); sheet("queue")
+        rule.onNodeWithText("Clear").performClick(); wait("Nothing yet.", part = true); assertTrue(container.playing.queue.value.isEmpty())
+    }
+    private fun wait(text: String, part: Boolean) = rule.waitUntilAtLeastOneExists(hasText(text, substring = part), 5_000)
+    private fun sheet(name: String) { rule.waitForIdle(); System.getenv("MB_SHOTS")?.let { dir -> java.io.File(dir, "tube-$name.png").outputStream().use { o -> rule.onNode(androidx.compose.ui.test.isDialog()).captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 90, o) } } }
+
     @Test fun signsInAndUsesTheAccount() {
         rule.setContent { CompositionLocalProvider(LocalAppContainer provides container) { TubeTheme { AppRoot() } } }
         rule.onNodeWithContentDescription("You").performClick(); wait("Sign in to YouTube"); shoot("you-out")
@@ -149,8 +188,8 @@ class AppTest {
         entered = true; rule.waitUntilAtLeastOneExists(hasText("@alex"), 8_000); wait("Video seen before"); wait("Watch later"); shoot("you-in")
         rule.onNodeWithText("Watch later").performClick(); wait("Video kept"); rule.onNodeWithContentDescription("Back").performClick()
         rule.onNodeWithContentDescription("Home").performClick(); wait("Video for Alex"); rule.onNodeWithText("Video for Alex").performClick()
-        wait("Like"); rule.onNodeWithText("Like").performClick(); wait("Liked"); shoot("watch-in")
-        rule.onNodeWithText("Save").performClick(); wait("Save to"); rule.onNodeWithText("Watch later").performClick()
+        waitFor("Like"); rule.onNodeWithContentDescription("Like").performClick(); waitFor("Liked"); shoot("watch-in")
+        rule.onNodeWithContentDescription("More").performClick(); wait("Save to playlist"); rule.onNodeWithText("Save to playlist").performClick(); wait("Save to"); rule.onNodeWithText("Watch later").performClick()
         rule.waitUntil(5_000) { synchronized(told) { told.size == 2 } }
         assertEquals("""like {"id":"for Alex","to":1,"from":0}""", told[0]); assertEquals("""save {"id":"for Alex","list":"WL","on":true}""", told[1])
         rule.runOnIdle { container.accounts.signOut() }

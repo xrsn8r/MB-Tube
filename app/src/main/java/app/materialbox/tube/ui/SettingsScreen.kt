@@ -1,5 +1,6 @@
 package app.materialbox.tube.ui
 
+import androidx.core.net.toUri
 import android.content.Intent
 import android.text.format.DateUtils
 import androidx.compose.foundation.background
@@ -56,7 +57,7 @@ fun SettingsScreen(onBack: () -> Unit) {
     Settings(choices, container.prefs::change, cores, container.cores.canGoBack, update, onBack, container.cores::check, container.cores::goBack, {
         // A new process, which is what opens the new core.
         context.startActivity(Intent.makeRestartActivityTask(context.packageManager.getLaunchIntentForPackage(context.packageName)!!.component)); Runtime.getRuntime().exit(0)
-    }, { container.updates.check() }, container.updates::install, history.size, signedIn = container.accounts.me.collectAsStateWithLifecycle().value != null) { container.history.change { emptyList() }; container.prefs.forgetPlaces() }
+    }, { container.updates.check() }, container.updates::install, history.size, signedIn = container.accounts.me.collectAsStateWithLifecycle().value != null) { container.history.change { emptyList() }; container.prefs.forgetPlaces(); container.shorts.forget() }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -76,6 +77,11 @@ internal fun Settings(choices: Choices, onChange: (Choices.() -> Choices) -> Uni
             Switched("Glow", "The picture's colours spread around it. Off in Battery Saver.", choices.glow) { onChange { copy(glow = it) } }
         }
         Card("Downloads") { Switched("Only on Wi-Fi", "Downloads wait while you're on mobile data", choices.wifiOnly) { onChange { copy(wifiOnly = it) } } }
+        Card("YouTube links") {
+            val context = LocalContext.current
+            Quiet("Links from other apps can open here. Android asks you to allow that yourself: turn on \"Open supported links\" and add the addresses. If the YouTube app is installed, turn it off there first. Sharing a link to MB Tube always works.")
+            FilledTonalButton({ runCatching { context.startActivity(Intent(android.provider.Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS, "package:${context.packageName}".toUri())) } }) { Text("Open Android's settings") }
+        }
         Card("SponsorBlock") {
             Quiet("Parts of videos that viewers have marked, such as sponsors.")
             Ask("At a marked part") { Skipping.entries.forEach { Chip(it.label, choices.skipping == it) { onChange { copy(skipping = it) } } } }

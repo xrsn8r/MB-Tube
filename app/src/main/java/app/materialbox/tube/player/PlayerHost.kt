@@ -1,5 +1,8 @@
 package app.materialbox.tube.player
 
+import androidx.compose.material3.ExperimentalMaterial3Api
+import app.materialbox.tube.ui.share
+import app.materialbox.tube.ui.GlassSheet
 import android.os.Build
 import android.view.TextureView
 import androidx.activity.ComponentActivity
@@ -42,6 +45,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -86,11 +90,12 @@ internal val MiniHeight = 64.dp
  * The open video, over whatever the app shows: fullscreen, above its page, or small at the bottom.
  * It's one view all along, only its size and place change, so the picture never stops.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun PlayerHost(playing: Playing, prefs: Prefs, subscriptions: Subscriptions, signedIn: Boolean = false, /** Space to keep under the small player. */ miniBottom: Dp, /** The app behind it, to blur. */ behind: HazeState?, onChannel: (Channel) -> Unit, /** Space to keep beside the small player. */ miniSide: Dp = 12.dp) {
     val s by playing.state.collectAsStateWithLifecycle(); val at by playing.at.collectAsStateWithLifecycle()
     val player by playing.player.collectAsStateWithLifecycle(); val c by prefs.choices.collectAsStateWithLifecycle(); val watched by prefs.watched.collectAsStateWithLifecycle()
+    val queue by playing.queue.collectAsStateWithLifecycle()
     val followed by subscriptions.all.collectAsStateWithLifecycle()
     val maker = remember(s.about) { s.about?.run { channelId?.let { Channel(it, author.orEmpty(), authorImage) } } }
     val comments = remember(s.item?.video, s.about?.comments) { s.about?.comments?.let(playing::comments) }; var reading by remember(comments) { mutableStateOf(false) }
@@ -108,6 +113,8 @@ internal fun PlayerHost(playing: Playing, prefs: Prefs, subscriptions: Subscript
             if (!activity.isChangingConfigurations) { playing.seen = false; if (prefs.choices.value.leaving == Leaving.PAUSE && !playing.listening) playing.pause() }
         }
     }
+    val aside = remember { mutableIntStateOf(playing.aside) }
+    LaunchedEffect(playing.aside) { if (playing.aside == aside.intValue) return@LaunchedEffect; aside.intValue = playing.aside; ui.sheet = null; if (motion.full) motion.toWatch(); if (motion.mode != PlayerMode.MINI) motion.toMini() }
     SideEffect { playing.large = !motion.inPip && !motion.isMini }
 
     val upright = (s.aspect ?: 1.78f) < 0.9f
@@ -231,13 +238,22 @@ internal fun PlayerHost(playing: Playing, prefs: Prefs, subscriptions: Subscript
         }
 
         if (!motion.full && m < 1f) WatchPage(
-            s, watched, { ui.sheet = Sheet.CHAPTERS }, playing::open, playing::next, playing::stay,
+            s, watched, { ui.sheet = it }, { playing.open(it) }, playing::next, playing::stay,
             Modifier.offset(y = top + watchH).height((screenH - top - watchH).coerceAtLeast(0.dp)).graphicsLayer { alpha = (1f - motion.expand.value) * (1f - motion.mini.value); translationY = motion.mini.value * 96.dp.toPx() },
             following = maker?.let { m -> followed.any { it.id == m.id } }, onFollow = { maker?.let(subscriptions::toggle) }, onChannel = { maker?.let { motion.toMini(); onChannel(it) } },
-            onLike = if (signedIn) playing::like else null, onSave = { ui.sheet = Sheet.SAVE }, download = downloadLabel(playing.downloads, s.item?.video), onDownload = { ui.sheet = Sheet.DOWNLOAD },
+            onLike = if (signedIn) playing::like else null, onShare = { s.item?.video?.let { activity.share("https://youtu.be/$it") } }, queue = queue,
             comments = comments, reading = reading, onRead = { reading = it }, low = screenH - top - baseH < 400.dp,
         )
         if (motion.full && !motion.inPip && motion.reveal.value > 0f) NextOverlay(motion, haze, next, watched) { playing.open(it); motion.closeOverlay() }
     }
-    ui.sheet?.let { if (it == Sheet.DOWNLOAD) DownloadSheet(s, playing.downloads) { ui.sheet = null } else if (it == Sheet.SAVE) s.item?.video?.let { v -> SaveSheet(v) { ui.sheet = null } } else PlayerSheet(it, s, at, playing) { ui.sheet = null } }
+    val close = { ui.sheet = null }
+    when (val sheet = ui.sheet) {
+        null -> {}
+        Sheet.DOWNLOAD -> DownloadSheet(s, playing.downloads, close)
+        Sheet.SAVE -> s.item?.video?.let { SaveSheet(it, close) }
+        Sheet.MORE -> { val label = downloadLabel(playing.downloads, s.item?.video); val sleep by playing.sleep.collectAsStateWithLifecycle(); GlassSheet(close) { MoreMenu(s, signedIn, label, queue.size, sleep) { ui.sheet = it } } }
+        Sheet.ABOUT -> s.about?.let { a -> GlassSheet(close) { Details(a, s.item?.title.orEmpty()) } }
+        Sheet.QUEUE -> GlassSheet(close) { QueueList(queue, { close(); playing.jumpTo(it) }, playing::moveInQueue, playing::removeFromQueue, playing::clearQueue) }
+        else -> PlayerSheet(sheet, s, at, playing, close)
+    }
 }

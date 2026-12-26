@@ -27,6 +27,7 @@ import app.materialbox.tube.core.CoreInfo
 import app.materialbox.tube.data.Choices
 import app.materialbox.tube.data.Item
 import app.materialbox.tube.data.Leaving
+import app.materialbox.tube.player.ShortsPlayer
 import app.materialbox.tube.player.PipButton
 import app.materialbox.tube.player.PlayState
 import app.materialbox.tube.player.PlaybackService
@@ -54,6 +55,7 @@ class PlaybackTest {
     private val playing get() = app.container.playing
     private val clip = File(app.cacheDir, "clip.mp4")
     private val state: PlayState get() = playing.state.value
+    @Volatile private var pages = 0
     private var scenario: ActivityScenario<MainActivity>? = null
 
     @Before fun start() {
@@ -64,6 +66,7 @@ class PlaybackTest {
                 "video" -> """{"ok":{"id":"$id","title":"Clip $id","author":"Ivy Lane","durationMs":40000,"play":{"kind":"file","url":"file://${clip.path}"}}}"""
                 "about" -> """{"ok":{"title":"Clip $id","author":"Ivy Lane","views":"1.2M views","upNext":{"video":"${id}n","title":"After $id"},"chapters":[{"title":"Start","startMs":0},{"title":"Middle","startMs":20000}]}}"""
                 "segments" -> if (id == "marked") """{"ok":[{"startMs":3000,"endMs":15000,"kind":"sponsor"}]}""" else """{"ok":[]}"""
+                "shorts" -> """{"ok":{"items":[{"video":"up${++pages}","title":"","short":true},{"video":"up${++pages}","title":"","short":true}],"list":"more"}}"""
                 else -> """{"ok":[]}"""
             }
         }
@@ -110,6 +113,24 @@ class PlaybackTest {
             on.uiAutomation.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK); until("back to its page") { way() == Configuration.ORIENTATION_PORTRAIT }; Thread.sleep(800)
         }
         assertTrue("It never stopped", state.playing); assertTrue("No button was pressed", main { playing.position } > 8_000)
+    }
+
+    /** A link from another app, and Shorts one after the other. */
+    @Test fun opensLinksAndPlaysShorts() {
+        fun visit(link: String) = app.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link), app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        visit("https://youtu.be/abcdefghijk?t=20"); until("the link plays from its time") { state.item?.video == "abcdefghijk" && state.playing && !state.loading && playing.position in 20_500..39_000 }
+        fun short() = ShortsPlayer.open
+        fun goes(what: String, met: (ShortsPlayer) -> Boolean) = until(what) { short()?.let { it.playing && !it.loading && it.player.currentPosition > 500 && met(it) } == true }
+        visit("https://www.youtube.com/shorts/ABCDEFGHIJK"); goes("the Short plays") { it.item?.video == "ABCDEFGHIJK" }; assertFalse("The video made way", state.playing); shot("short")
+        val one = main { short()!! }; main { one.player.seekTo(39_000) }; goes("it starts over") { it.player.currentPosition < 20_000 }
+        assertTrue("Watched whole", "ABCDEFGHIJK" in app.container.shorts.liked)
+        val m = app.resources.displayMetrics; val x = m.widthPixels / 3
+        on.uiAutomation.executeShellCommand("input swipe $x ${m.heightPixels * 6 / 10} $x ${m.heightPixels * 2 / 10} 150").use { p -> ParcelFileDescriptor.AutoCloseInputStream(p).use { it.readBytes() } }
+        goes("the next one plays") { it.item?.video?.startsWith("up") == true }; shot("short-next")
+        scenario!!.moveToState(Lifecycle.State.CREATED); until("it's quiet once the app is left") { !one.playing }
+        scenario!!.moveToState(Lifecycle.State.RESUMED); goes("and goes on afterwards") { true }
+        main { playing.open(Item("over", title = "Clip over")) }; until("the big player takes over") { state.playing && !state.loading && !one.playing }
+        main { app.container.shorts.forget() }
     }
 
     @Test fun carriesOnInTheBackground() {

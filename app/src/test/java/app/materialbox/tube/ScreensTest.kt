@@ -43,6 +43,7 @@ import app.materialbox.tube.core.CoreTrouble
 import app.materialbox.tube.core.Core
 import app.materialbox.tube.core.CoresState
 import app.materialbox.tube.data.About
+import app.materialbox.tube.data.age
 import app.materialbox.tube.data.Chapter
 import app.materialbox.tube.data.Choices
 import app.materialbox.tube.data.Prefs
@@ -219,10 +220,10 @@ class ScreensTest {
     }
 
     @Test fun watching() {
-        var chapters = false
-        show("watch") { Column { Player(state, true, Modifier.fillMaxWidth().aspectRatio(16f / 9)); WatchPage(state, emptyMap(), { chapters = true }, {}, {}, {}, following = false) } }
+        val sheets = ArrayList<app.materialbox.tube.player.Sheet>()
+        show("watch") { Column { Player(state, true, Modifier.fillMaxWidth().aspectRatio(16f / 9)); WatchPage(state, emptyMap(), sheets::add, {}, {}, {}, following = false) } }
         rule.onNodeWithText("Saltwind Workshop").assertIsDisplayed(); rule.onNodeWithText("Skip the sponsor").assertIsDisplayed()
-        rule.onNodeWithText("· Grinding the prisms").assertIsDisplayed(); rule.onNodeWithText("Chapters").performClick(); assertTrue(chapters)
+        rule.onNodeWithText("· Grinding the prisms").assertIsDisplayed(); rule.onNodeWithText("more").performClick(); rule.onNodeWithContentDescription("More").performClick(); assertEquals(listOf(app.materialbox.tube.player.Sheet.ABOUT, app.materialbox.tube.player.Sheet.MORE), sheets)
     }
 
     /** Waiting has to run the main thread too: that's where the comments arrive. */
@@ -243,6 +244,16 @@ class ScreensTest {
         var stayed = false
         show("next") { WatchPage(state.copy(countdown = 4), emptyMap(), {}, {}, {}, { stayed = true }) }
         rule.onNodeWithText("Play in 4").assertIsDisplayed(); rule.onNodeWithText("Cancel").performClick(); assertTrue(stayed)
+    }
+
+    @Test fun theDetails() {
+        show("details") { androidx.compose.material3.Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) { app.materialbox.tube.player.Details(state.about!!.copy(published = "Published on Aug 20, 2026"), "") } }
+        rule.onNodeWithText("Two hundred pieces", substring = true).assertIsDisplayed(); rule.onNodeWithText("1.2M").assertIsDisplayed(); rule.onNodeWithText("Aug 20, 2026").assertIsDisplayed()
+    }
+
+    @Test fun agesAreShort() {
+        fun age(text: String, day: String): String? { val now = java.time.Instant.parse(day + "T12:00:00Z").toEpochMilli(); return About("", published = text).age(now) }
+        assertEquals("4mo ago", age("Published on Aug 20, 2026", "2026-12-26")); assertEquals("today", age("Dec 26, 2026", "2026-12-26")); assertEquals("3d ago", age("3 days ago", "2026-12-26")); assertEquals("2y ago", age("Dec 1, 2024", "2026-12-26"))
     }
 
     @Test fun choosing() {
@@ -287,15 +298,15 @@ class ScreensTest {
         look.value = app.materialbox.tube.data.Look.DARK; rule.waitForIdle(); assertEquals(Color.Black, back)
     }
 
-    /** The channel and the description stay; the comments go with what's below them. */
-    @Test fun commentsScrollAway() {
+    /** Only what to watch next moves under the finger. */
+    @Test fun commentsStayPut() {
         val youtube = YouTube { app.materialbox.tube.core.Core(app.materialbox.tube.core.CoreInfo(1, 2, "", "", ""), BiFunction { _, _ -> """{"ok":{"items":[{"id":"1","author":"@ivylane","text":"I could watch this all day."}]}}""" }) }
         val comments = app.materialbox.tube.data.Comments(youtube, kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main), "k")
         val more = state.copy(about = state.about!!.copy(next = listOf(Group(items = (1..9).map { Item("v$it", title = "Boat number $it") }))))
-        rule.setContent { TubeTheme(pureBlack = true) { Column(Modifier.background(MaterialTheme.colorScheme.background)) { Player(more, true, Modifier.fillMaxWidth().aspectRatio(16f / 9)); WatchPage(more, emptyMap(), {}, {}, {}, {}, following = false, comments = comments, download = "Download") } } }
+        rule.setContent { TubeTheme(pureBlack = true) { Column(Modifier.background(MaterialTheme.colorScheme.background)) { Player(more, true, Modifier.fillMaxWidth().aspectRatio(16f / 9)); WatchPage(more, emptyMap(), {}, {}, {}, {}, following = false, comments = comments) } } }
         rule.onNodeWithText("Comments").assertIsDisplayed()
-        rule.onNodeWithText("Comments").performTouchInput { swipeUp(startY = centerY, endY = centerY - 900f, durationMillis = 400) }
-        rule.waitForIdle(); shoot("watch-black"); rule.onNodeWithText("Comments").assertDoesNotExist(); rule.onNodeWithText("Subscribe").assertIsDisplayed(); rule.onNodeWithText("Two hundred pieces", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("Up next").performTouchInput { swipeUp(startY = centerY, endY = centerY - 900f, durationMillis = 400) }
+        rule.waitForIdle(); shoot("watch-black"); rule.onNodeWithText("Up next").assertDoesNotExist(); rule.onNodeWithText("Comments").assertIsDisplayed(); rule.onNodeWithText("Subscribe").assertIsDisplayed()
     }
 
     @Test fun picturesGoOnBehindTheHeader() {

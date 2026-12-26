@@ -11,7 +11,10 @@ import app.materialbox.tube.data.Channel
 import app.materialbox.tube.data.Item
 import app.materialbox.tube.data.Kept
 import app.materialbox.tube.data.Prefs
+import app.materialbox.tube.data.ShortsFeed
+import app.materialbox.tube.data.ShortsMemory
 import app.materialbox.tube.data.Subscriptions
+import kotlinx.coroutines.flow.MutableStateFlow
 import app.materialbox.tube.data.Watching
 import app.materialbox.tube.data.YouTube
 import app.materialbox.tube.player.Playing
@@ -51,10 +54,13 @@ class AppContainer(app: Application) {
     val history = Kept(File(app.filesDir, "history.json"), ListSerializer(Item.serializer()), emptyList(), scope)
     val accounts = Accounts(app.filesDir, youtube, scope)
     val subscriptions = Subscriptions(app.filesDir, youtube, scope, accounts.me)
-    private val watching = Watching(youtube, scope) { accounts.me.value != null && prefs.choices.value.history }
+    internal val watching = Watching(youtube, scope) { accounts.me.value != null && prefs.choices.value.history }
     val downloads = Downloads(File(app.filesDir, "downloads"), youtube, http, scope, DownloadsService.usable(app, prefs.choices.map { it.wifiOnly }), ::streamsOf) { DownloadsService.start(app) }
     val playing = Playing(app, youtube, http, prefs, scope, downloads, watching::reached, { a -> if (a.subscribed) a.channelId?.let { subscriptions.learn(Channel(it, a.author.orEmpty(), a.authorImage)) } }) { v -> if (history.state.value.firstOrNull()?.video != v.video) history.change { l -> (listOf(v) + l.filter { it.video != v.video }).take(300) } }
     init { playing.remember(Kept(File(app.filesDir, "open.json"), ListSerializer(Item.serializer()), emptyList(), scope)) }
+    val shorts = ShortsFeed(youtube, Kept(File(app.filesDir, "shorts.json"), ShortsMemory.serializer(), ShortsMemory(), scope), scope) { accounts.me.value != null }
+    /** Something opened or shared from another app, until the screen gets to it. */
+    val link = MutableStateFlow<String?>(null)
     val updates = Updates(app, http, scope)
 
     init { scope.launch { accounts.me.map { it?.name to it?.about }.distinctUntilChanged().drop(1).collect { subscriptions.changed() } } }

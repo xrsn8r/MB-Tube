@@ -31,6 +31,7 @@ class Entry(app: Context, pack: String) : BiFunction<String, String, String> {
     private val lists = object : LinkedHashMap<String, MediaGroup>() { override fun removeEldestEntry(e: MutableMap.MutableEntry<String, MediaGroup>) = size > 60 }
     private var given = 0
     private val profile = Profile()
+    private val shorts = Shorts()
     private val account by lazy { AccountCalls(youtube) }
 
     init { GlobalPreferences.instance(context) }
@@ -63,6 +64,9 @@ class Entry(app: Context, pack: String) : BiFunction<String, String, String> {
         "profileMore" -> profile.more(a.getString("key"))
         // The newest videos of these channels, from their public feeds: no account needed.
         "feed" -> feed(a.getJSONArray("channels").let { c -> List(c.length(), c::getString) })
+        // To swipe through: the next ones of a feed, or a new one with Shorts like the one that's named.
+        "shorts" -> a.optString("list").ifEmpty { null }?.let(shorts::more) ?: shorts.first(a.optString("like").ifEmpty { null })
+        "channelAt" -> JSONObject().put("id", Shorts.channelAt(a.getString("url")))
         "more" -> {
             val list = synchronized(lists) { lists[a.getString("list")] } ?: throw Trouble("gone", "That list isn't kept any more")
             youtube.contentService.continueGroup(list)?.let(::group) ?: JSONObject().put("items", JSONArray())

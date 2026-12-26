@@ -18,7 +18,12 @@ import java.net.UnknownHostException
 @Config(sdk = [36])
 class EntryTest {
     private val entry = Entry(RuntimeEnvironment.getApplication(), RuntimeEnvironment.getApplication().applicationInfo.sourceDir ?: "")
-    private fun ask(call: String, vararg a: Pair<String, Any>) = JSONObject(entry.apply(call, JSONObject(a.toMap()).toString()))
+    /** Off the main thread, as the app does: that's where SmartTube gives some of its answers. */
+    private fun ask(call: String, vararg a: Pair<String, Any>): JSONObject {
+        val answer = java.util.concurrent.CompletableFuture.supplyAsync { entry.apply(call, JSONObject(a.toMap()).toString()) }
+        while (!answer.isDone) { org.robolectric.shadows.ShadowLooper.idleMainLooper(); Thread.sleep(5) }
+        return JSONObject(answer.get())
+    }
 
     @Test fun troubleIsToldApart() {
         assertEquals("unknown", ask("dance").getJSONObject("error").getString("kind"))
@@ -136,5 +141,28 @@ class EntryTest {
         // SmartTube hands some answers over on the main thread, which is this one.
         while (threads.any { it.isAlive } && System.currentTimeMillis() < until) { org.robolectric.shadows.ShadowLooper.idleMainLooper(); Thread.sleep(20) }
         threads.forEachIndexed { n, t -> if (t.isAlive) println("NO ANSWER $n") }
+    }
+
+    @Test fun readsShorts() {
+        val asked = ArrayList<String>()
+        val shorts = Shorts { path, a ->
+            asked += path + " " + a.optString("sequenceParams")
+            if (path.endsWith("item_watch")) JSONObject("""{"replacementEndpoint":{"reelWatchEndpoint":{"videoId":"one"}},"sequenceContinuation":"k1"}""")
+            else JSONObject("""{"entries":[{"command":{"reelWatchEndpoint":{"videoId":"two","thumbnail":{"thumbnails":[{"url":"https://a/b.jpg"}]}}}},{"command":{"reelWatchEndpoint":{"videoId":"ad","adClientParams":{}}}},{}],"continuationEndpoint":{"continuationCommand":{"token":"k2"}}}""")
+        }
+        val any = shorts.first(null)
+        assertEquals(listOf("one", "two"), any.getJSONArray("items").objects().map { it.getString("video") }); assertEquals("k2", any.getString("list"))
+        assertEquals("https://a/b.jpg", any.getJSONArray("items").getJSONObject(1).getString("image")); assertEquals("reel/reel_watch_sequence k1", asked.last())
+        shorts.first("tPTbWbo8apQ"); assertEquals("reel/reel_watch_sequence Cgt0UFRiV2JvOGFwUSoCGAY%3D", asked.last())
+        assertEquals("UCabc", Shorts.channelAt("https://www.youtube.com/@x") { _, _ -> JSONObject("""{"endpoint":{"browseEndpoint":{"browseId":"UCabc"}}}""") })
+    }
+
+    @Test fun findsShortsOnYouTube() {
+        assumeTrue(System.getenv("MB_LIVE") != null)
+        fun ids(o: JSONObject) = o.getJSONObject("ok").getJSONArray("items").objects().map { it.getString("video") }
+        val first = ask("shorts"); val more = ask("shorts", "list" to first.getJSONObject("ok").getString("list")); val like = ask("shorts", "like" to ids(first)[1])
+        println("SHORTS ${ids(first)} | ${ids(more)} | ${ids(like)}"); assertTrue(ids(first).size > 3 && ids(more).size > 3 && ids(like).size > 3)
+        println("SHORT about " + ask("about", "id" to ids(first)[1]).getJSONObject("ok").let { a -> listOf("title", "author", "channelId", "likes", "views", "comments").map { k -> k + "=" + a.optString(k).take(40) } })
+        println("AT " + ask("channelAt", "url" to "https://www.youtube.com/@Blender"))
     }
 }

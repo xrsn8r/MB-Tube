@@ -1,5 +1,11 @@
 package app.materialbox.tube.ui
 
+import app.materialbox.tube.data.trouble
+import app.materialbox.tube.data.linkIn
+import app.materialbox.tube.data.Link
+import app.materialbox.tube.lineUpList
+import app.materialbox.tube.attempt
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.navigation.NavDestination
 import androidx.compose.foundation.background
@@ -47,6 +53,7 @@ import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.serialization.Serializable
 
 @Serializable data object HomeRoute
+@Serializable data object ShortsRoute
 @Serializable data object SubscriptionsRoute
 @Serializable data object SearchRoute
 @Serializable data object YouRoute
@@ -64,7 +71,7 @@ internal val LocalBottomSpace = staticCompositionLocalOf<Dp> { 0.dp }
 fun AppRoot() = CompositionLocalProvider(LocalSheetBackdrop provides remember { SheetBackdrop() }) { Box(Modifier.fillMaxSize().sheetBackdrop().background(MaterialTheme.colorScheme.background)) { Pages() } }
 
 /** Its place in the nav bar, or -1 for a page that's opened from one of those. */
-private fun tabOf(d: NavDestination) = when { d.hasRoute<HomeRoute>() -> 0; d.hasRoute<SubscriptionsRoute>() -> 1; d.hasRoute<YouRoute>() -> 2; d.hasRoute<SearchRoute>() -> 3; else -> -1 }
+private fun tabOf(d: NavDestination) = when { d.hasRoute<HomeRoute>() -> 0; d.hasRoute<ShortsRoute>() -> 1; d.hasRoute<SubscriptionsRoute>() -> 2; d.hasRoute<YouRoute>() -> 3; d.hasRoute<SearchRoute>() -> 4; else -> -1 }
 
 @Composable
 private fun BoxScope.Pages() {
@@ -81,10 +88,28 @@ private fun BoxScope.Pages() {
     val shrink = remember { object : NestedScrollConnection {
         override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset { if (available.y < -6f) small = true else if (available.y > 6f) small = false; return Offset.Zero }
     } }
-    val compact = small && barred
-    val play = { v: Item -> focus.clearFocus(); container.playing.open(v) }
+    val compact = small && barred && here?.hasRoute<ShortsRoute>() != true
+    // Each tab stays as it was left. The one that's open goes back to its start.
+    val go = { to: Int -> nav.navigate(when (to) { 0 -> HomeRoute; 1 -> ShortsRoute; 2 -> SubscriptionsRoute; 3 -> YouRoute; else -> SearchRoute }) { popUpTo(nav.graph.findStartDestination().id) { saveState = true }; launchSingleTop = true; restoreState = true } }
+    var menu by remember { mutableStateOf<Item?>(null) }
+    fun watch(v: Item, at: Long? = null) { focus.clearFocus(); container.playing.open(v, at) }
+    val play = { v: Item -> watch(v) }
     val list = { title: String, id: String -> nav.navigate(ListRoute(title, id)) { launchSingleTop = true } }
     val channel = { c: Channel -> focus.clearFocus(); nav.navigate(ChannelRoute(c.id, c.title, c.image)) { launchSingleTop = true } }
+    val link by container.link.collectAsStateWithLifecycle(); val context = LocalContext.current
+    LaunchedEffect(link) {
+        val text = link ?: return@LaunchedEffect
+        val to = linkIn(text); if (to != null && to !is Link.Watch) container.playing.stepAside()
+        when (to) {
+            null -> context.say("MB Tube can't open that link")
+            is Link.Watch -> { watch(Item(to.id, title = "", image = "https://i.ytimg.com/vi/${to.id}/hqdefault.jpg"), to.atMs); to.list?.let { container.lineUpList(it, setOf(to.id), after = to.id) } }
+            is Link.Short -> { container.playing.pause(); container.shorts.from(to.id); go(1) }
+            is Link.Playlist -> list("Playlist", "VL${to.id}")
+            is Link.Maker -> attempt { to.id ?: container.youtube.channelAt(to.url) }.fold({ channel(Channel(it, "")) }, { context.say(trouble(it)) })
+        }
+        container.link.value = null
+    }
+    CompositionLocalProvider(LocalItemMenu provides { menu = it }) {
     CompositionLocalProvider(LocalBottomSpace provides if (open) MiniHeight + 12.dp else 0.dp) {
         Box(Modifier.fillMaxSize().nestedScroll(shrink).hazeSource(haze).background(MaterialTheme.colorScheme.background)) {
             NavHost(
@@ -92,6 +117,7 @@ private fun BoxScope.Pages() {
                 predictivePopEnterTransition = slides.swipeEnter, predictivePopExitTransition = slides.swipeExit,
             ) {
                 composable<HomeRoute> { Page(slides, "HomeRoute") { HomeScreen(play, onSettings = { nav.navigate(SettingsRoute) { launchSingleTop = true } }) } }
+                composable<ShortsRoute> { Page(slides, "ShortsRoute") { ShortsScreen(channel) } }
                 composable<SubscriptionsRoute> { Page(slides, "SubscriptionsRoute") { SubscriptionsScreen(play, channel, onAll = { nav.navigate(ChannelsRoute) { launchSingleTop = true } }) } }
                 composable<ChannelsRoute> { Page(slides, "ChannelsRoute") { ChannelsScreen(channel, onBack = { nav.popBackStack() }) } }
                 composable<SearchRoute> { Page(slides, "SearchRoute") { SearchScreen(play, channel) } }
@@ -104,9 +130,9 @@ private fun BoxScope.Pages() {
         }
     }
     if (barPart > 0f) FloatingNavBar(tab, { to ->
-        focus.clearFocus()
-        // Each tab stays as it was left. The one that's open goes back to its start.
-        nav.navigate(when (to) { 0 -> HomeRoute; 1 -> SubscriptionsRoute; 2 -> YouRoute; else -> SearchRoute }) { popUpTo(nav.graph.findStartDestination().id) { saveState = true }; launchSingleTop = true; restoreState = true }
+        focus.clearFocus(); go(to)
     }, haze, Modifier.align(Alignment.BottomCenter).graphicsLayer { translationY = (1f - barPart) * 160.dp.toPx() }, compact, last, onExpand = { small = false })
     if (open) PlayerHost(container.playing, container.prefs, container.subscriptions, signedIn = container.accounts.me.collectAsStateWithLifecycle().value != null, miniSide = if (compact) NavBarCompactInset else 12.dp, miniBottom = 12.dp + (if (compact) 0.dp else bar) + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(), behind = haze, onChannel = channel)
+    }
+    menu?.let { ItemMenu(it, channel) { menu = null } }
 }

@@ -86,7 +86,7 @@ class PlayerTest {
 
     @Test fun opensAboveItsPageAndSaysWhatIsWrong() {
         show()
-        rule.onNodeWithText("Not for sale in this test").assertExists(); rule.onNodeWithText("Title a").assertExists(); rule.onNodeWithText("Chapters").assertExists()
+        rule.onNodeWithText("Not for sale in this test").assertExists(); rule.onNodeWithText("Title a").assertExists(); rule.onNodeWithContentDescription("More").assertExists()
         assertEquals("b", playing.state.value.next?.video)
         tap(0.5f, 0.95f); assertEquals("The app behind it isn't touched", 0, below)
     }
@@ -113,13 +113,13 @@ class PlayerTest {
         show(); drag(Offset(0.2f, 0.2f), Offset(0.2f, 0.02f), 100)
         assertEquals(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, rule.activity.requestedOrientation)
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; settle()
-        rule.onNodeWithText("Chapters").assertExists(); assertFalse(small())
+        rule.onNodeWithContentDescription("More").assertExists(); assertFalse(small())
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; settle(); assertTrue(small())
         rule.onNodeWithContentDescription("Close player").performClick(); settle(); assertNull(playing.state.value.item)
     }
 
     @Test fun aSlowSwipeUpIsEnoughButASmallOneIsnt() {
-        show(); drag(Offset(0.2f, 0.17f), Offset(0.2f, 0.13f), 600); rule.onNodeWithText("Chapters").assertExists()
+        show(); drag(Offset(0.2f, 0.17f), Offset(0.2f, 0.13f), 600); rule.onNodeWithContentDescription("More").assertExists()
         assertTrue(rule.activity.requestedOrientation != android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE)
         drag(Offset(0.2f, 0.17f), Offset(0.2f, 0.07f), 900)
         assertEquals(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, rule.activity.requestedOrientation)
@@ -140,6 +140,28 @@ class PlayerTest {
         rule.runOnUiThread { playing.leave() }; assertTrue(playing.waiting); assertEquals("a", playing.state.value.item?.video); assertNull(playing.player.value)
         rule.runOnUiThread { playing.close() }; assertNull(playing.state.value.item)
         rule.waitUntil(5_000) { file.readText() == "[]" }
+    }
+
+    private fun item(id: String) = Item(id, title = "Title $id")
+    private fun line() = playing.queue.value.map { it.video }
+
+    @Test fun playsWhatWasLinedUp() {
+        show(); rule.runOnUiThread { playing.addToQueue(item("x")); playing.addToQueue(item("y")); playing.playNext(item("z")) }; settle()
+        assertEquals(listOf("z", "x", "y"), line()); assertEquals("Before what YouTube suggests", "z", playing.state.value.next?.video)
+        rule.runOnUiThread { playing.addToQueue(item("z")) }; assertEquals("Only once", listOf("x", "y", "z"), line())
+        rule.runOnUiThread { playing.moveInQueue("z", 0); playing.removeFromQueue("x") }; settle(); assertEquals(listOf("z", "y"), line())
+        rule.onNodeWithText("Queue \u00b7 2").assertExists()
+        rule.runOnUiThread { playing.next() }; settle(); assertEquals("z", playing.state.value.item?.video); assertEquals(listOf("y"), line())
+        rule.runOnUiThread { playing.next() }; settle(); assertEquals("y", playing.state.value.item?.video); assertTrue(line().isEmpty())
+        rule.runOnUiThread { playing.playAll(listOf(item("p"), item("q"), item("q"), item("r"))) }; settle(); assertEquals("p", playing.state.value.item?.video); assertEquals(listOf("q", "r"), line())
+        rule.runOnUiThread { playing.jumpTo("r") }; settle(); assertEquals("r", playing.state.value.item?.video); assertTrue(line().isEmpty())
+    }
+
+    @Test fun stopsWhenItsTimeToSleep() {
+        show(); rule.runOnUiThread { playing.sleepAtEnd() }; assertEquals("After this video", playing.sleep.value.told())
+        rule.runOnUiThread { playing.sleepIn(10) }; assertTrue(playing.sleep.value!!.until!! > System.currentTimeMillis() + 590_000); assertTrue(playing.sleep.value.told()!!.startsWith("At "))
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMinutes(11)); assertNull(playing.sleep.value)
+        rule.runOnUiThread { playing.sleepIn(10); playing.awake() }; assertNull(playing.sleep.value)
     }
 
     @Test fun choicesAndPlacesAreKept() {

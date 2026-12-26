@@ -1,5 +1,9 @@
 package app.materialbox.tube.data
 
+import java.util.Locale
+import java.time.format.DateTimeFormatter
+import java.time.ZoneOffset
+import java.time.LocalDate
 import app.materialbox.tube.core.Core
 import app.materialbox.tube.core.CoreTrouble
 import kotlinx.serialization.DeserializationStrategy
@@ -67,6 +71,7 @@ data class Video(val id: String, val title: String? = null, val author: String? 
 data class Account(val name: String = "YouTube", val about: String? = null, val image: String? = null, val on: Boolean = false)
 
 @Serializable data class Code(val code: String)
+@Serializable internal data class Found(val id: String)
 @Serializable data class Signing(val waiting: Boolean, val accounts: List<Account> = emptyList())
 /** A playlist a video can be put in; [on] when it's in there. */
 @Serializable data class Save(val id: String, val title: String = "Playlist", val on: Boolean = false)
@@ -98,6 +103,12 @@ class YouTube(private val core: suspend () -> Core) {
     suspend fun profileMore(key: String): ProfilePage = ask("profileMore", ProfilePage.serializer(), "key" to JsonPrimitive(key))
     /** The newest videos of these channels together. */
     suspend fun feed(channels: List<String>): Group = ask("feed", Group.serializer(), "channels" to JsonArray(channels.map(::JsonPrimitive)))
+
+    /** Shorts to swipe through: ones like the video [like], or just any. */
+    suspend fun shorts(like: String? = null): Group = ask("shorts", Group.serializer(), "like" to JsonPrimitive(like.orEmpty()))
+    suspend fun moreShorts(list: String): Group = ask("shorts", Group.serializer(), "list" to JsonPrimitive(list))
+    /** The id of the channel at an address such as youtube.com/@name. */
+    suspend fun channelAt(url: String): String = ask("channelAt", Found.serializer(), "url" to JsonPrimitive(url)).id
 
     suspend fun comments(key: String): CommentPage = ask("comments", CommentPage.serializer(), "key" to JsonPrimitive(key))
     suspend fun page(key: String): Group = ask("page", Group.serializer(), "key" to JsonPrimitive(key))
@@ -153,4 +164,18 @@ fun ago(then: Long, now: Long): String {
     val minutes = (now - then) / 60_000; val days = minutes / 1440
     fun n(n: Long, what: String) = "$n $what${if (n == 1L) "" else "s"} ago"
     return when { minutes < 1 -> "just now"; minutes < 60 -> n(minutes, "minute"); days < 1 -> n(minutes / 60, "hour"); days < 7 -> n(days, "day"); days < 30 -> n(days / 7, "week"); days < 365 -> n(days / 30, "month"); else -> n(days / 365, "year") }
+}
+
+/** The day it came out, as YouTube writes it. */
+fun About.day(): String? = published?.removePrefix("Published on ")?.trim()?.ifEmpty { null }
+
+private val DAY = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US)
+private val UNITS = Regex("(\\d+) (minute|hour|day|week|month|year)s? ago")
+
+/** How long ago that was, as short as it gets: "4mo ago". */
+fun About.age(now: Long = System.currentTimeMillis()): String? {
+    val day = day() ?: return null
+    val then = runCatching { LocalDate.parse(day, DAY).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli() }.getOrNull()
+    val told = if (then == null) day else if (now - then < 86_400_000) "today" else ago(then, now)
+    return UNITS.replace(told) { m -> m.groupValues[1] + when (m.groupValues[2]) { "minute" -> "min"; "month" -> "mo"; else -> m.groupValues[2].take(1) } + " ago" }
 }

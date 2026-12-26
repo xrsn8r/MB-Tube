@@ -143,27 +143,29 @@ internal class Profile(private val ask: (JSONObject) -> JSONObject = ::browse) {
 
         /** How long ago, in ms, or null for a video that isn't out yet. */
         internal fun since(about: String): Long? = AGO.find(about)?.let { it.groupValues[1].toLong() * LENGTH.getValue(it.groupValues[2]) * 1_000 }
-        private const val VERSION = "2.20261201.00.00"
 
         /** Links go by way of YouTube, which would only slow them down and count them. */
         internal fun direct(url: String): String = if ("youtube.com/redirect" !in url) url else url.substringAfter("&q=", "").substringBefore('&').takeIf { it.isNotEmpty() }?.let { URLDecoder.decode(it, "UTF-8") } ?: url
 
-        private fun browse(about: JSONObject): JSONObject {
-            about.put("context", JSONObject().put("client", JSONObject().put("clientName", "WEB").put("clientVersion", VERSION).put("hl", "en").put("gl", "US")))
-            val c = URL("https://www.youtube.com/youtubei/v1/browse?prettyPrint=false").openConnection() as HttpURLConnection
-            try {
-                c.connectTimeout = 15_000; c.readTimeout = 20_000; c.doOutput = true
-                c.setRequestProperty("Content-Type", "application/json"); c.setRequestProperty("Origin", "https://www.youtube.com")
-                c.setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36")
-                c.outputStream.use { it.write(about.toString().encodeToByteArray()) }
-                if (c.responseCode != 200) throw IOException("YouTube answered ${c.responseCode}")
-                return JSONObject(c.inputStream.use { it.readBytes().decodeToString() })
-            } finally { c.disconnect() }
-        }
+        private fun browse(about: JSONObject) = web("browse", about)
     }
 }
 
-private fun JSONArray?.objects(): List<JSONObject> = if (this == null) emptyList() else (0 until length()).mapNotNull(::optJSONObject)
+/** What YouTube's website would be told. */
+internal fun web(path: String, about: JSONObject): JSONObject {
+    about.put("context", JSONObject().put("client", JSONObject().put("clientName", "WEB").put("clientVersion", "2.20261201.00.00").put("hl", "en").put("gl", "US")))
+    val c = URL("https://www.youtube.com/youtubei/v1/$path?prettyPrint=false").openConnection() as HttpURLConnection
+    try {
+        c.connectTimeout = 15_000; c.readTimeout = 20_000; c.doOutput = true
+        c.setRequestProperty("Content-Type", "application/json"); c.setRequestProperty("Origin", "https://www.youtube.com")
+        c.setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36")
+        c.outputStream.use { it.write(about.toString().encodeToByteArray()) }
+        if (c.responseCode != 200) throw IOException("YouTube answered ${c.responseCode}")
+        return JSONObject(c.inputStream.use { it.readBytes().decodeToString() })
+    } finally { c.disconnect() }
+}
+
+internal fun JSONArray?.objects(): List<JSONObject> = if (this == null) emptyList() else (0 until length()).mapNotNull(::optJSONObject)
 
 /** The first [name] anywhere inside, or with [holding], the first [holding] that has [name] in it. */
 private fun JSONObject.find(name: String, holding: String? = null): JSONObject? {
@@ -183,10 +185,10 @@ private fun JSONObject.text(name: String): String? = when (val t = opt(name)) {
     else -> null
 }?.trim()?.ifEmpty { null }
 
-private fun JSONObject.token(): String? = find("continuationCommand")?.optString("token")?.ifEmpty { null }
+internal fun JSONObject.token(): String? = find("continuationCommand")?.optString("token")?.ifEmpty { null }
 
 /** The largest picture inside. */
-private fun JSONObject.picture(): String? {
+internal fun JSONObject.picture(): String? {
     fun look(o: Any?): JSONArray? = when (o) {
         is JSONObject -> (o.optJSONArray("sources") ?: o.optJSONArray("thumbnails"))?.takeIf { it.optJSONObject(0)?.has("url") == true } ?: o.keys().asSequence().firstNotNullOfOrNull { look(o.opt(it)) }
         is JSONArray -> (0 until o.length()).firstNotNullOfOrNull { look(o.opt(it)) }

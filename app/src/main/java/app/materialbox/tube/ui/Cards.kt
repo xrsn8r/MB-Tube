@@ -1,7 +1,12 @@
 package app.materialbox.tube.ui
 
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -51,12 +56,13 @@ internal fun Problem(text: String, ink: Color = MaterialTheme.colorScheme.onSurf
 
 /** [watched]: how far videos were watched here before. */
 internal fun LazyListScope.videoCards(videos: List<Item>, watched: Map<String, Prefs.Place>, onVideo: (Item) -> Unit) = items(videos, { it.video!! }) { v ->
-    Column(Modifier.fillMaxWidth().padding(horizontal = Edge).clip(MaterialTheme.shapes.large).clickable { onVideo(v) }) {
+    val menu = LocalItemMenu.current
+    Column(Modifier.fillMaxWidth().padding(horizontal = Edge).clip(MaterialTheme.shapes.large).combinedClickable(onLongClickLabel = "More", onLongClick = { menu(v) }) { onVideo(v) }) {
         Thumbnail(v, v.part(watched))
-        Column(Modifier.padding(horizontal = 4.dp, vertical = 10.dp), Arrangement.spacedBy(2.dp)) {
+        Row { Column(Modifier.weight(1f).padding(start = 4.dp, top = 10.dp, bottom = 10.dp), Arrangement.spacedBy(2.dp)) {
             Text(v.title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
             v.line()?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-        }
+        }; IconButton({ menu(v) }) { Icon(Icons.Rounded.MoreVert, "More for ${v.title}", tint = MaterialTheme.colorScheme.onSurfaceVariant) } }
     }
 }
 
