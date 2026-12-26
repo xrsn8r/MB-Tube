@@ -123,22 +123,41 @@ internal fun PlayerWindow(activity: ComponentActivity, motion: PlayerMotion, kee
     }
 }
 
-/** Closing the picture-in-picture window pauses. Locking the phone looks the same to the app, except that the screen is off: the sound goes on then. */
+/**
+ * Tells when the picture-in-picture window was closed. Being stopped doesn't say so: a busy phone also stops the app while
+ * the window opens, and starts it again seconds later. Closed is out of the window and stopped, in either order.
+ */
+internal class PipWindow {
+    private var left = false
+
+    /** The app went into the window or out of it. True if that closed it. */
+    fun changed(inWindow: Boolean, stopped: Boolean): Boolean { left = !inWindow && !stopped; return !inWindow && stopped }
+
+    /** It was opened up to the whole screen. */
+    fun resumed() { left = false }
+
+    /** The app stopped. True if that closed the window. */
+    fun stopped(): Boolean = left.also { left = false }
+}
+
+/** Closing the picture-in-picture window pauses. Turning the screen off doesn't. */
 @Composable
 internal fun PauseWhenPipCloses(activity: ComponentActivity, playing: Playing) {
     DisposableEffect(playing) {
-        var wasInPip = false
-        val power = activity.getSystemService(PowerManager::class.java)
+        val pip = PipWindow(); val power = activity.getSystemService(PowerManager::class.java)
+        fun closed() { if (power.isInteractive && !playing.listening) playing.pause() }
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_PAUSE -> if (activity.isInPictureInPictureMode) wasInPip = true
-                Lifecycle.Event.ON_RESUME -> wasInPip = false
-                Lifecycle.Event.ON_STOP -> if ((wasInPip || activity.isInPictureInPictureMode) && power.isInteractive && !playing.listening) playing.pause()
+                Lifecycle.Event.ON_RESUME -> pip.resumed()
+                Lifecycle.Event.ON_STOP -> if (pip.stopped()) closed()
+                Lifecycle.Event.ON_DESTROY -> if (activity.isInPictureInPictureMode && !activity.isChangingConfigurations) closed()
                 else -> Unit
             }
         }
         activity.lifecycle.addObserver(observer)
-        val pipListener = Consumer<PictureInPictureModeChangedInfo> { if (it.isInPictureInPictureMode) wasInPip = true }
+        val pipListener = Consumer<PictureInPictureModeChangedInfo> {
+            if (pip.changed(it.isInPictureInPictureMode, stopped = !activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))) closed()
+        }
         activity.addOnPictureInPictureModeChangedListener(pipListener)
         onDispose {
             activity.lifecycle.removeObserver(observer)

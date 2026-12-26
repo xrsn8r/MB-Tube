@@ -2,9 +2,11 @@ package app.materialbox.tube
 
 import app.materialbox.tube.player.PipButton
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.NotificationManager
 import android.content.ComponentName
 import android.content.res.Configuration
+import android.graphics.Rect
 import android.os.ParcelFileDescriptor
 import android.util.Log
 import androidx.lifecycle.Lifecycle
@@ -128,9 +130,10 @@ class PlaybackTest {
         open("window"); var activity: MainActivity? = null; scenario!!.onActivity { activity = it }
         until("the way in is ready") { state.playing }; Thread.sleep(500)
         on.uiAutomation.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
-        until("it's in a small window") { activity!!.isInPictureInPictureMode }; shot("window")
+        until("it's in a small window", 60) { activity!!.isInPictureInPictureMode }; shot("window")
         val from = main { playing.position }; until("it plays on") { state.playing && playing.position > from + 1_000 }
-        assertTrue(main { C.TRACK_TYPE_VIDEO !in playing.player.value!!.trackSelectionParameters.disabledTrackTypes })
+        // A busy phone stops the app while the window opens, and a very busy one takes long to start it again.
+        until("with the picture", 60) { C.TRACK_TYPE_VIDEO !in playing.player.value!!.trackSelectionParameters.disabledTrackTypes }
         // Locking the phone leaves the sound on.
         val power = app.getSystemService(android.os.PowerManager::class.java)
         fun press(key: String) = on.uiAutomation.executeShellCommand("input keyevent $key").use { p -> ParcelFileDescriptor.AutoCloseInputStream(p).use { it.readBytes() } }
@@ -140,11 +143,27 @@ class PlaybackTest {
         } finally { press("KEYCODE_WAKEUP"); press("KEYCODE_MENU") }
     }
 
+    /** Dragged down to the X, like a finger does. */
+    @Test fun closingTheSmallWindowPauses() {
+        open("closed"); var activity: MainActivity? = null; scenario!!.onActivity { activity = it }; Thread.sleep(500)
+        on.uiAutomation.serviceInfo = on.uiAutomation.serviceInfo.apply { flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS }
+        on.uiAutomation.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
+        val at = Rect(); fun window() = on.uiAutomation.windows.firstOrNull { it.isInPictureInPictureMode }?.also { it.getBoundsInScreen(at) }
+        until("it's in a small window", 60) { activity!!.isInPictureInPictureMode }; Thread.sleep(2_000); assertTrue("It plays on", state.playing)
+        val screen = app.getSystemService(android.view.WindowManager::class.java).maximumWindowMetrics.bounds
+        for (i in 1..3) {
+            if (window() == null) break
+            on.uiAutomation.executeShellCommand("input draganddrop ${at.centerX()} ${at.centerY()} ${screen.width() / 2} ${screen.height() - 150} 1500").use { p -> ParcelFileDescriptor.AutoCloseInputStream(p).use { it.readBytes() } }
+            Thread.sleep(2_000)
+        }
+        assertNull("The window is gone", window()); until("closing it paused") { !state.playing }
+    }
+
     /** The headphones button takes the small window away and leaves the sound. */
     @Test fun listensWithoutTheWindow() {
         open("listen"); var activity: MainActivity? = null; scenario!!.onActivity { activity = it }; Thread.sleep(500)
         on.uiAutomation.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
-        until("it's in a small window") { activity!!.isInPictureInPictureMode }; Thread.sleep(800)
+        until("it's in a small window", 60) { activity!!.isInPictureInPictureMode }; Thread.sleep(800)
         fun press(b: PipButton) = b.intent(app).send()
         press(PipButton.PAUSE); until("paused") { !state.playing }; press(PipButton.PLAY); until("plays again") { state.playing }
         press(PipButton.LISTEN)

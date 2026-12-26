@@ -167,4 +167,13 @@ class PlayerTest {
         assertEquals(listOf("English (dubbed)", "Japanese (original)"), offer.audio.map { it.label }); assertEquals("Japanese (original)", original(offer)?.label)
         assertEquals("English (auto-generated)", wanted(offer, "English")?.label); assertNull(wanted(offer, "Français")); assertNull(wanted(offer, null))
     }
+
+    @Test fun tellsAClosedWindowFromABusyPhone() {
+        val pip = PipWindow()
+        assertFalse("Stopped on the way in", pip.stopped()); pip.resumed(); assertFalse(pip.changed(true, stopped = false))
+        assertFalse("Stopped with the window there", pip.stopped()); pip.resumed()
+        assertFalse("The screen went off", pip.stopped()); assertTrue("Closed", pip.changed(false, stopped = true)); assertFalse("Only once", pip.stopped())
+        pip.changed(true, stopped = false); assertFalse(pip.changed(false, stopped = false)); assertTrue("Closed, told before it stopped", pip.stopped())
+        pip.changed(true, stopped = false); assertFalse("Opened up", pip.changed(false, stopped = false)); pip.resumed(); assertFalse("Left later on", pip.stopped())
+    }
 }
