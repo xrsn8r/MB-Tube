@@ -50,7 +50,15 @@ data class Segment(val startMs: Long, val endMs: Long, val kind: String)
 data class Video(val id: String, val title: String? = null, val author: String? = null, val live: Boolean = false, val durationMs: Long = 0, val expiresAt: Long = 0, val play: Play, val subtitles: List<Subtitle> = emptyList()) {
     /** "manifest" comes as text in [manifest]; "hls", "dash" and "file" are at [url]. */
     @Serializable data class Subtitle(val url: String, val name: String? = null, val language: String? = null, val mime: String? = null)
-    @Serializable data class Play(val kind: String, val url: String? = null, val manifest: String? = null)
+    /** With [sabr] it can also be had that way; for the kind "sabr" that's the only way, and [manifest] is about its tracks. */
+    @Serializable data class Play(val kind: String, val url: String? = null, val manifest: String? = null, val sabr: Sabr? = null)
+
+    /** What's needed to ask for parts of a video (see the player's Sabr). */
+    @Serializable data class Sabr(val url: String, val config: String, val token: String? = null, val client: Client, val formats: List<Format>) {
+        @Serializable data class Client(val name: String, val version: String? = null, val osName: String? = null, val osVersion: String? = null, val userAgent: String? = null)
+        /** [head] is how many bytes come before the video itself. */
+        @Serializable data class Format(val itag: Int, val lmt: Long, val xtags: String? = null, val clen: Long, val mime: String, val head: Long) { val sound get() = mime.startsWith("audio") }
+    }
 }
 
 /** An account, or a channel that belongs to it. */

@@ -101,16 +101,16 @@ internal fun PlayerHost(playing: Playing, prefs: Prefs, subscriptions: Subscript
 
     LaunchedEffect(playing.opened) { if (!motion.full && motion.mini.value > 0f) motion.fromMini() }
     LifecycleStartEffect(playing) {
-        playing.seen = true
+        playing.seen = true; playing.watch()
         onStopOrDispose {
-            if (!activity.isChangingConfigurations) { playing.seen = false; if (prefs.choices.value.leaving == Leaving.PAUSE) playing.pause() }
+            if (!activity.isChangingConfigurations) { playing.seen = false; if (prefs.choices.value.leaving == Leaving.PAUSE && !playing.listening) playing.pause() }
         }
     }
     SideEffect { playing.large = !motion.inPip && !motion.isMini }
 
     val upright = (s.aspect ?: 1.78f) < 0.9f
     PlayerWindow(activity, motion, keepAwake = s.playing, upright = upright)
-    PauseWhenPipCloses(activity, playing)
+    PauseWhenPipCloses(activity, playing); PipButtons(activity, playing, s.playing, s.next != null)
     BackHandler(enabled = !motion.inPip && motion.mode != PlayerMode.MINI) { motion.back() }
     BackHandler(enabled = reading && !motion.inPip && motion.mode == PlayerMode.WATCH) { reading = false }
 

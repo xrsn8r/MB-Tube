@@ -116,6 +116,23 @@ class AppTest {
 
     private fun shoot(name: String) { rule.waitForIdle(); System.getenv("MB_SHOTS")?.let { dir -> java.io.File(dir, "tube-$name.png").outputStream().use { o -> rule.onRoot().captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, o) } } }
 
+    /** The page follows the finger to the side, and the one before is under it. */
+    @Test fun swipingBackSlidesThePageAway() {
+        val back = androidx.navigationevent.DirectNavigationEventInput(); val edge = androidx.navigationevent.NavigationEvent.EDGE_RIGHT
+        rule.setContent { val d = androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner.current!!.navigationEventDispatcher; androidx.compose.runtime.LaunchedEffect(Unit) { d.addInput(back) }
+            CompositionLocalProvider(LocalAppContainer provides container) { TubeTheme(pureBlack = true) { AppRoot() } } }
+        wait("Video popular news")
+        fun half(name: String, go: () -> Unit, there: String) {
+            go(); wait(there); rule.waitForIdle()
+            rule.runOnUiThread { back.backStarted(androidx.navigationevent.NavigationEvent(edge, 0f)) }; rule.waitForIdle()
+            rule.runOnUiThread { back.backProgressed(androidx.navigationevent.NavigationEvent(edge, 0.5f)) }; rule.waitForIdle(); shoot(name)
+            rule.onNodeWithText("Video popular news").assertExists(); rule.onNodeWithText(there).assertExists()
+            rule.runOnUiThread { back.backCompleted() }; rule.waitForIdle(); rule.waitUntilDoesNotExist(hasText(there), 5_000); rule.onNodeWithContentDescription("Home").assertIsSelected()
+        }
+        half("back-you", { rule.onNodeWithContentDescription("You").performClick() }, "Sign in to YouTube")
+        half("back-settings", { rule.onNodeWithContentDescription("Settings").performClick() }, "SponsorBlock")
+    }
+
     @Test fun signsInAndUsesTheAccount() {
         rule.setContent { CompositionLocalProvider(LocalAppContainer provides container) { TubeTheme { AppRoot() } } }
         rule.onNodeWithContentDescription("You").performClick(); wait("Sign in to YouTube"); shoot("you-out")

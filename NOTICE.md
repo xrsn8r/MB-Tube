@@ -3,6 +3,7 @@
 MB Tube is built on the work of others:
 
 - **[SmartTube](https://github.com/yuliskov/SmartTube)** by yuliskov: its core, [MediaServiceCore](https://github.com/yuliskov/MediaServiceCore) and [SharedModules](https://github.com/yuliskov/SharedModules), is what talks to YouTube.
+- **SmartTube's player** and **[yt-dlp](https://github.com/yt-dlp/yt-dlp)** showed how YouTube's newer streaming (SABR) works. MB Tube has its own code for it.
 - **[NewTube](https://github.com/aleixrodriala/newtube)** by aleixrodriala: the phone app that MB Tube is based on.
 
 ## NewTube, MediaServiceCore and SharedModules (MIT)

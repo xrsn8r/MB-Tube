@@ -1,5 +1,6 @@
 package app.materialbox.tube
 
+import app.materialbox.tube.player.PipButton
 import android.accessibilityservice.AccessibilityService
 import android.app.NotificationManager
 import android.content.ComponentName
@@ -137,6 +138,19 @@ class PlaybackTest {
             press("KEYCODE_SLEEP"); until("the screen is off and the app stopped") { !power.isInteractive && !activity!!.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) }
             val dark = main { playing.position }; until("it's heard with the screen off") { state.playing && playing.position > dark + 1_500 }
         } finally { press("KEYCODE_WAKEUP"); press("KEYCODE_MENU") }
+    }
+
+    /** The headphones button takes the small window away and leaves the sound. */
+    @Test fun listensWithoutTheWindow() {
+        open("listen"); var activity: MainActivity? = null; scenario!!.onActivity { activity = it }; Thread.sleep(500)
+        on.uiAutomation.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
+        until("it's in a small window") { activity!!.isInPictureInPictureMode }; Thread.sleep(800)
+        fun press(b: PipButton) = b.intent(app).send()
+        press(PipButton.PAUSE); until("paused") { !state.playing }; press(PipButton.PLAY); until("plays again") { state.playing }
+        press(PipButton.LISTEN)
+        until("the window is gone") { !activity!!.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) }; Log.i("PlaybackTest", "window gone, finished=${activity!!.isFinishing}")
+        Thread.sleep(1_000); shot("listening"); val from = main { playing.position }; until("it's still heard") { state.playing && playing.position > from + 1_500 }
+        assertTrue("Without the picture", main { C.TRACK_TYPE_VIDEO in playing.player.value!!.trackSelectionParameters.disabledTrackTypes })
     }
 
     @Test fun picksUpWhereItWasLeft() {

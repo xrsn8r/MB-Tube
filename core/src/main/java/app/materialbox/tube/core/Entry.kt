@@ -1,6 +1,7 @@
 package app.materialbox.tube.core
 
 import android.content.Context
+import com.liskovsoft.youtubeapi.service.data.YouTubeMediaFormat
 import com.liskovsoft.mediaserviceinterfaces.data.MediaGroup
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItem
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItemFormatInfo
@@ -141,8 +142,29 @@ class Entry(app: Context, pack: String) : BiFunction<String, String, String> {
         fun at(kind: String, url: String?) = url?.takeIf { it.isNotBlank() }?.let { JSONObject().put("kind", kind).put("url", it) }
         if (isUnplayable) return null
         if (isLive) return at("hls", hlsManifestUrl) ?: at("dash", dashManifestUrl)
-        if (containsDashFormats()) createMpdStream()?.use { it.readBytes().decodeToString() }?.takeIf { it.isNotBlank() }?.let { return JSONObject().put("kind", "manifest").put("manifest", it) }
-        return at("hls", hlsManifestUrl) ?: at("dash", dashManifestUrl) ?: at("file", createUrlList()?.firstOrNull())
+        if (containsDashFormats()) createMpdStream()?.use { it.readBytes().decodeToString() }?.takeIf { it.isNotBlank() }?.let { return JSONObject().put("kind", "manifest").put("manifest", it).put("sabr", sabr()) }
+        return at("hls", hlsManifestUrl) ?: at("dash", dashManifestUrl) ?: onlySabr() ?: at("file", createUrlList()?.firstOrNull())
+    }
+
+    /** What's needed to ask YouTube for parts of the video, its newer way of streaming, or null when it doesn't offer that. */
+    private fun MediaItemFormatInfo.sabr(): JSONObject? {
+        val url = serverAbrStreamingUrl?.ifBlank { null } ?: return null; val config = videoPlaybackUstreamerConfig?.ifBlank { null } ?: return null; val c = clientInfo ?: return null
+        val formats = adaptiveFormats.orEmpty().mapNotNull { f ->
+            val end = f?.index?.substringAfter('-')?.toLongOrNull() ?: return@mapNotNull null
+            JSONObject().put("itag", f.iTag?.toIntOrNull() ?: return@mapNotNull null).put("lmt", f.lmt?.toLongOrNull() ?: return@mapNotNull null).put("clen", f.clen?.toLongOrNull() ?: return@mapNotNull null)
+                .put("xtags", f.xtags?.ifBlank { null }).put("mime", f.mimeType).put("head", end + 1)
+        }
+        if (formats.isEmpty()) return null
+        return JSONObject().put("url", url).put("config", config).put("token", poToken?.ifBlank { null }).put("formats", JSONArray(formats))
+            .put("client", JSONObject().put("name", c.clientName).put("version", c.clientVersion).put("osName", c.osName).put("osVersion", c.osVersion).put("userAgent", c.userAgent))
+    }
+
+    /** Its tracks have no links. In the manifest they get ones that only say which track it is. */
+    private fun MediaItemFormatInfo.onlySabr(): JSONObject? {
+        if (!containsSabrFormats()) return null
+        val sabr = sabr() ?: return null
+        adaptiveFormats.forEach { f -> if (f.url.isNullOrBlank()) (f as? YouTubeMediaFormat)?.url = "https://sabr.invalid/?itag=${f.iTag}&lmt=${f.lmt}&clen=${f.clen}" }
+        return createMpdStream()?.use { it.readBytes().decodeToString() }?.takeIf { it.isNotBlank() }?.let { JSONObject().put("kind", "sabr").put("manifest", it).put("sabr", sabr) }
     }
 
     private fun about(id: String): JSONObject {

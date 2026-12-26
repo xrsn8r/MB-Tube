@@ -133,7 +133,7 @@ internal fun PauseWhenPipCloses(activity: ComponentActivity, playing: Playing) {
             when (event) {
                 Lifecycle.Event.ON_PAUSE -> if (activity.isInPictureInPictureMode) wasInPip = true
                 Lifecycle.Event.ON_RESUME -> wasInPip = false
-                Lifecycle.Event.ON_STOP -> if ((wasInPip || activity.isInPictureInPictureMode) && power.isInteractive) playing.pause()
+                Lifecycle.Event.ON_STOP -> if ((wasInPip || activity.isInPictureInPictureMode) && power.isInteractive && !playing.listening) playing.pause()
                 else -> Unit
             }
         }

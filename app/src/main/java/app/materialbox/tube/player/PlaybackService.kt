@@ -38,7 +38,7 @@ class PlaybackService : MediaSessionService() {
         }
 
         fun withdraw(context: Context, session: MediaSession) {
-            running?.removeSession(session)
+            running?.run { if (isSessionAdded(session)) removeSession(session) }
             session.release()
             runCatching { context.stopService(Intent(context, PlaybackService::class.java)) }
         }

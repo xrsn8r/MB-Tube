@@ -97,6 +97,11 @@ class Playing(private val app: Context, private val youtube: YouTube, http: OkHt
     var seen = true
         set(on) { if (field != on) { field = on; showPicture(on) } }
 
+    /** Asked to go on with only the sound, so leaving the screen doesn't pause it. */
+    var listening = false; private set
+    fun listen() { listening = true; play() }
+    fun watch() { listening = false }
+
     private val history = ArrayDeque<Item>()
     private var opening: Job? = null; private var loading: Job? = null; private var ticking: Job? = null; private var counting: Job? = null
     /** Asking YouTube where to play it from. */
@@ -141,7 +146,7 @@ class Playing(private val app: Context, private val youtube: YouTube, http: OkHt
         loading?.cancel(); asking = true; chosen = false; _at.value = at
         _state.update { it.copy(loading = true, trouble = null, ended = false, countdown = null) }
         loading = scope.launch {
-            attempt { downloads.saved(item.video)?.let { it.video() to it.source(downloads, this@Playing.from) } ?: youtube.video(item.video!!).let { it to source(it, item, this@Playing.from) } }.fold({ (video, source) ->
+            attempt { downloads.saved(item.video)?.let { it.video() to it.source(downloads, this@Playing.from) } ?: youtube.video(item.video!!).let { it to source(it, item, this@Playing.from, sabr = retried) } }.fold({ (video, source) ->
                 val player = _player.value ?: return@fold
                 asking = false
                 _state.update { it.copy(video = video) }
@@ -344,9 +349,10 @@ internal fun Download.source(files: Downloads, from: DataSource.Factory): MediaS
     return if (sound == null) shown else MergingMediaSource(shown, ProgressiveMediaSource.Factory(from).createMediaSource(MediaItem.fromUri(at(sound))))
 }
 
-internal fun source(v: Video, item: Item, from: DataSource.Factory): MediaSource = v.play.run {
+/** With [sabr], a video that can be had both ways is asked for that way, as its links were refused. */
+internal fun source(v: Video, item: Item, from: DataSource.Factory, sabr: Boolean = false): MediaSource = v.play.run {
     val told = MediaMetadata.Builder().setTitle(v.title ?: item.title).setArtist(v.author).setArtworkUri(item.image?.toUri()).build()
-    if (kind == "manifest") return DashMediaSource.Factory(from).createMediaSource(DashManifestParser().parse("https://youtube.com/generated.mpd".toUri(), manifest.orEmpty().byteInputStream()), MediaItem.Builder().setMediaId(v.id).setMediaMetadata(told).build())
+    if (kind == "manifest" || kind == "sabr") return DashMediaSource.Factory(if (this.sabr != null && (sabr || kind == "sabr")) Sabr(from, this.sabr) else from).createMediaSource(DashManifestParser().parse("https://youtube.com/generated.mpd".toUri(), manifest.orEmpty().byteInputStream()), MediaItem.Builder().setMediaId(v.id).setMediaMetadata(told).build())
     val media = MediaItem.Builder().setMediaId(v.id).setUri(url ?: throw CoreTrouble("unplayable", "There's nothing to play")).setMediaMetadata(told).build()
     when (kind) {
         "hls" -> HlsMediaSource.Factory(from)
