@@ -67,18 +67,30 @@ class Entry(app: Context, pack: String) : BiFunction<String, String, String> {
 
     private fun engine(): Boolean = com.eclipsesource.v8.V8.createV8Runtime().let { v8 -> try { v8.executeIntegerScript("[20, 22].reduce((a, b) => a + b)") == 42 } finally { v8.close() } }
 
-    /** Where to play a video from. SmartTube stops at the first answer YouTube gives, which may be one this app can't play yet, so the next ones are asked too. */
+    /**
+     * Where to play a video from. YouTube answers each kind of player (client) differently, and SmartTube stops at the
+     * first that gives anything. Some only give one small 360p file, so the others are asked until one has every size.
+     * SmartTube starts with that one the next time.
+     */
     private fun video(id: String): JSONObject {
-        var info: MediaItemFormatInfo? = null
-        for (attempt in 0 until 5) {
-            if (attempt > 0) youtube.switchNextClientNow()
-            info = youtube.mediaItemService.getFormatInfo(id) ?: continue
-            val play = info.play() ?: continue
-            return JSONObject().put("id", id).put("title", info.title).put("author", info.author).put("channelId", info.channelId).put("description", info.description)
+        var info: MediaItemFormatInfo? = null; var small: JSONObject? = null
+        val until = System.currentTimeMillis() + 8_000
+        val asked = mutableSetOf<Any?>()
+        while (true) {
+            info = youtube.mediaItemService.getFormatInfo(id)
+            // SmartTube has already asked all of them when nothing plays, and it's back at the start when one comes again.
+            if (info == null || info.isUnplayable || !asked.add(info.clientInfo)) break
+            val play = info.play()
+            if (play == null) { youtube.switchNextClientNow(); continue }
+            val answer = JSONObject().put("id", id).put("title", info.title).put("author", info.author).put("channelId", info.channelId).put("description", info.description)
                 .put("live", info.isLive).put("durationMs", info.mediaDurationMs).put("expiresAt", info.streamsExpireTimeMs).put("client", info.clientInfo?.clientName).put("play", play)
                 .put("subtitles", JSONArray(info.subtitles.orEmpty().mapNotNull { s -> s?.baseUrl?.let { JSONObject().put("url", it).put("name", s.name).put("language", s.languageCode).put("mime", s.mimeType) } }))
+            if (play.getString("kind") != "file") return answer
+            if (small == null) small = answer
+            if (System.currentTimeMillis() > until) break
+            youtube.switchNextClientNow()
         }
-        throw Trouble(if (info?.containsSabrFormats() == true) "sabr" else "unplayable", info?.playabilityReason?.ifBlank { null } ?: "YouTube didn't give anything to play")
+        return small ?: throw Trouble(if (info?.containsSabrFormats() == true) "sabr" else "unplayable", info?.playabilityReason?.ifBlank { null } ?: "YouTube didn't give anything to play")
     }
 
     private fun MediaItemFormatInfo.play(): JSONObject? {

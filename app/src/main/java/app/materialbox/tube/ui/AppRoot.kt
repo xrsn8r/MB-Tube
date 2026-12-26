@@ -2,6 +2,7 @@ package app.materialbox.tube.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -44,7 +45,10 @@ import kotlinx.serialization.Serializable
 internal val LocalBottomSpace = staticCompositionLocalOf<Dp> { 0.dp }
 
 @Composable
-fun AppRoot() = Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+fun AppRoot() = CompositionLocalProvider(LocalSheetBackdrop provides remember { SheetBackdrop() }) { Box(Modifier.fillMaxSize().sheetBackdrop().background(MaterialTheme.colorScheme.background)) { Pages() } }
+
+@Composable
+private fun BoxScope.Pages() {
     val container = LocalAppContainer.current; val nav = rememberNavController(); val focus = LocalFocusManager.current; val haze = rememberHazeState()
     val state = container.playing.state.collectAsStateWithLifecycle(); val open by remember { derivedStateOf { state.value.item != null } }
     val here = nav.currentBackStackEntryAsState().value?.destination

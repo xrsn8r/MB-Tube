@@ -51,6 +51,7 @@ class AppTest {
                 "search" -> """{"ok":[{"title":"Results","items":[{"channel":"$id","title":"Ivy Lane","about":"@ivy • 420K subscribers"},${v("found")}]}]}"""
                 "channel" -> """{"ok":[{"title":"Videos","items":[${v("hers")}]},{"title":"Posts","items":[]}]}"""
                 "feed" -> """{"ok":{"items":[${v("newest").dropLast(1)},"published":${System.currentTimeMillis() - 7_200_000}}]}}"""
+                "about" -> """{"ok":{"title":"About it","author":"Ivy Lane","chapters":[{"title":"Opening","startMs":0},{"title":"The middle","startMs":60000}]}}"""
                 "tags" -> """{"ok":[]}"""
                 else -> """{"error":{"kind":"offline","message":"x"}}"""
             }
@@ -58,6 +59,14 @@ class AppTest {
     }
 
     private fun wait(text: String) = rule.waitUntilAtLeastOneExists(hasText(text), 5_000)
+
+    @Test fun choosesInASheet() {
+        rule.setContent { CompositionLocalProvider(LocalAppContainer provides container) { TubeTheme { AppRoot() } } }
+        wait("Video popular news"); rule.onNodeWithText("Video popular news").performClick()
+        wait("Chapters"); rule.onNodeWithText("Chapters").performClick(); wait("The middle"); rule.waitForIdle()
+        System.getenv("MB_SHOTS")?.let { dir -> java.io.File(dir, "tube-sheet.png").outputStream().use { o -> rule.onNode(androidx.compose.ui.test.isDialog()).captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 90, o) } }
+        rule.onNodeWithText("The middle").performClick(); rule.waitUntilDoesNotExist(hasText("The middle"), 5_000)
+    }
 
     @Test fun findsAChannelAndFollowsIt() {
         rule.setContent { CompositionLocalProvider(LocalAppContainer provides container) { TubeTheme { AppRoot() } } }

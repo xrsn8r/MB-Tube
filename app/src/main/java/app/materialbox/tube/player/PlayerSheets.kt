@@ -16,7 +16,6 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -28,6 +27,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.materialbox.tube.ui.GlassSheet
 import app.materialbox.tube.ui.clock
 
 internal data class Choice(val label: String, val on: Boolean, val about: String? = null, val pick: () -> Unit)
@@ -48,7 +48,7 @@ internal fun PlayerSheet(sheet: Sheet, s: PlayState, at: Long, playing: Playing,
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ChoiceSheet(title: String, choices: List<Choice>, onDismiss: () -> Unit) = ModalBottomSheet(onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) { Choices(title, choices, onDismiss) }
+private fun ChoiceSheet(title: String, choices: List<Choice>, onDismiss: () -> Unit) = GlassSheet(onDismiss) { Choices(title, choices, onDismiss) }
 
 @Composable
 internal fun Choices(title: String, choices: List<Choice>, onDone: () -> Unit) = Column {
@@ -57,7 +57,7 @@ internal fun Choices(title: String, choices: List<Choice>, onDone: () -> Unit) =
     LazyColumn(Modifier.padding(horizontal = 12.dp).padding(bottom = 16.dp), list) {
         items(choices) { c ->
             Row(
-                Modifier.fillMaxWidth().clip(CircleShape).background(if (c.on) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
+                Modifier.fillMaxWidth().clip(CircleShape).background(if (c.on) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f) else Color.Transparent)
                     .clickable(role = Role.RadioButton) { c.pick(); onDone() }.semantics { selected = c.on }.padding(horizontal = 20.dp, vertical = 14.dp),
                 Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
             ) {

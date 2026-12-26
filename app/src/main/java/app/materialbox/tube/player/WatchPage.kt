@@ -3,6 +3,7 @@ package app.materialbox.tube.player
 import android.content.Intent
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,6 +20,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ViewList
@@ -37,10 +39,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -51,9 +55,15 @@ import app.materialbox.tube.ui.Face
 import app.materialbox.tube.ui.FollowButton
 import app.materialbox.tube.ui.Thumbnail
 import app.materialbox.tube.ui.bottomPadding
+import app.materialbox.tube.ui.rememberPowerSave
 import app.materialbox.tube.ui.videoCards
 import app.materialbox.tube.ui.videos
 import coil3.compose.AsyncImage
+import kotlin.math.roundToInt
+import dev.chrisbanes.haze.blur.materials.HazeMaterials
+import dev.chrisbanes.haze.blur.hazeBlur
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeInput
 
 /** Everything below the player: what the video is, and what to watch after it. */
 @Composable
@@ -74,7 +84,7 @@ private fun About(s: PlayState, onChapters: () -> Unit, following: Boolean?, onF
     val a = s.about; val context = LocalContext.current
     Text(a?.title ?: s.item?.title.orEmpty(), style = MaterialTheme.typography.titleLarge)
     if (a != null) {
-        Text(listOfNotNull(a.views, a.published, a.likes?.let { "$it likes" }).filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(listOfNotNull(a.views, a.published?.removePrefix("Published on "), a.likes?.let { "$it likes" }).filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             Row(Modifier.weight(1f).clip(MaterialTheme.shapes.large).clickable(enabled = following != null, onClick = onChannel), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                 Face(a.author.orEmpty(), a.authorImage, 44.dp)
@@ -103,10 +113,10 @@ private fun Pill(icon: ImageVector, label: String, onClick: () -> Unit) = Surfac
 
 /** What comes next, over the fullscreen picture, which keeps playing. */
 @Composable
-internal fun NextOverlay(motion: PlayerMotion, next: List<Item>, watched: Map<String, Prefs.Place>, onVideo: (Item) -> Unit) {
+internal fun NextOverlay(motion: PlayerMotion, haze: HazeState, next: List<Item>, watched: Map<String, Prefs.Place>, onVideo: (Item) -> Unit) {
     val shown = motion.reveal.value
-    Box(Modifier.fillMaxSize().graphicsLayer { alpha = shown }.background(Color.Black.copy(alpha = 0.45f)).pointerInput(Unit) { detectTapGestures { motion.closeOverlay() } }) {
-        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().graphicsLayer { translationY = (1f - shown) * size.height }.background(Color.Black.copy(alpha = 0.6f)).padding(vertical = 20.dp), Arrangement.spacedBy(12.dp)) {
+    Box(Modifier.fillMaxSize().graphicsLayer { alpha = shown }.background(Color.Black.copy(alpha = 0.3f)).pointerInput(Unit) { detectTapGestures { motion.closeOverlay() } }) {
+        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().risen(shown).frosted(haze).padding(vertical = 20.dp), Arrangement.spacedBy(12.dp)) {
             Text("Up next", Modifier.padding(horizontal = 32.dp), Color.White, style = MaterialTheme.typography.titleLarge)
             LazyRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 32.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 items(next, { it.video!! }) { v ->
@@ -118,4 +128,19 @@ internal fun NextOverlay(motion: PlayerMotion, next: List<Item>, watched: Map<St
             }
         }
     }
+}
+
+/** Moved by placing it, not by drawing it elsewhere, so the glass always blurs what's really behind it. */
+private fun Modifier.risen(shown: Float) = layout { measurable, constraints ->
+    val it = measurable.measure(constraints)
+    layout(it.width, it.height) { it.place(0, ((1f - shown) * it.height).roundToInt()) }
+}
+
+/** The glass of the player's sheets, dark over any picture. Plain and darker in Battery Saver. */
+@Composable
+private fun Modifier.frosted(haze: HazeState): Modifier {
+    val shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    return clip(shape)
+        .then(if (rememberPowerSave()) Modifier.background(Color.Black.copy(alpha = 0.75f)) else Modifier.hazeBlur(HazeInput.Sources(haze), HazeMaterials.regular(Color(0xFF1A1A1A))))
+        .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.2f), Color.Transparent)), shape)
 }

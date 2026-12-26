@@ -133,6 +133,17 @@ class ScreensTest {
         playing = true, lengthMs = 1_104_000, segments = listOf(Segment(500_000, 560_000, "sponsor")), offer = Offer(listOf(2160, 1080, 720), listOf(Voice("en", "English", true)), showing = 1080), next = some[1],
     )
 
+    @Test @Config(qualifiers = "w891dp-h411dp-land-night") fun upNextIsGlassOverThePicture() = show("upnext") {
+        val haze = rememberHazeState()
+        val motion = app.materialbox.tube.player.rememberPlayerMotion(app.materialbox.tube.player.PlayerMode.FULL, androidx.compose.runtime.remember { app.materialbox.tube.player.PlayerUi() }, false, false)
+        androidx.compose.runtime.LaunchedEffect(Unit) { motion.reveal.snapTo(1f) }
+        Box(Modifier.fillMaxSize()) {
+            // Hard stripes, so it shows whether they are blurred.
+            Box(Modifier.fillMaxSize().hazeSource(haze).background(Brush.linearGradient(0f to Color(0xFF1B4B6B), 0.5f to Color(0xFF1B4B6B), 0.5f to Color(0xFFD9835B), 1f to Color(0xFFD9835B), start = androidx.compose.ui.geometry.Offset.Zero, end = androidx.compose.ui.geometry.Offset(90f, 60f), tileMode = androidx.compose.ui.graphics.TileMode.Repeated)))
+            app.materialbox.tube.player.NextOverlay(motion, haze, some, emptyMap()) {}
+        }
+    }
+
     @Composable private fun Player(s: PlayState, compact: Boolean, modifier: Modifier) {
         val haze = rememberHazeState()
         Box(modifier) {

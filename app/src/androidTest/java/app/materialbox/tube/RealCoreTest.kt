@@ -47,7 +47,11 @@ class RealCoreTest {
     @Test fun findsWhereToPlayAVideo() = runBlocking { withTimeout(150_000) {
         try {
             val v = container.youtube.video("aqz-KE-bpKQ")
-            Log.i("RealCoreTest", "plays as ${v.play.kind}, ${v.durationMs} ms"); assertTrue(v.play.url != null || v.play.manifest!!.contains("<MPD"))
+            val sizes = Regex("height=\"(\\d+)\"").findAll(v.play.manifest.orEmpty()).map { it.groupValues[1].toInt() }.distinct().toList()
+            Log.i("RealCoreTest", "plays as ${v.play.kind} up to ${sizes.maxOrNull()}, ${v.durationMs} ms")
+            // It's a 4K video. Only the small file means that no client gave more.
+            if (v.play.kind == "manifest") assertTrue("sizes $sizes", sizes.max() >= 720)
+            assertTrue(v.play.url != null || v.play.manifest!!.contains("<MPD"))
         } catch (e: CoreTrouble) {
             Log.i("RealCoreTest", "no video: ${e.kind} ${e.message}")
             if (e.kind in setOf("unplayable", "sabr")) assumeNoException(e) else throw AssertionError("${e.kind}: ${e.message} / ${trouble(e)}", e)
