@@ -32,7 +32,10 @@ import java.io.File
 import java.util.concurrent.TimeUnit
 import java.util.function.BiFunction
 
-/** Real playback on Android, of a made-up clip that stands in for YouTube's videos. */
+/**
+ * Real playback on Android, of a made-up clip that stands in for YouTube's videos. It's MPEG-4 Part 2, which Android
+ * decodes in software: the emulator's own H.264 decoder sometimes never gives a picture after a jump.
+ */
 @RunWith(AndroidJUnit4::class)
 class PlaybackTest {
     private val on = InstrumentationRegistry.getInstrumentation()

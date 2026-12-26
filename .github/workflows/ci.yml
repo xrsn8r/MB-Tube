@@ -41,7 +41,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        try: [1, 2, 3]
+        try: [1, 2, 3, 4, 5]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
