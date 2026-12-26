@@ -61,13 +61,36 @@ jobs:
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
 
       - name: Try the core on Android
+        id: android
+        continue-on-error: true
+        timeout-minutes: 20
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
           arch: x86_64
           target: google_apis
           disable-animations: true
-          script: ./gradlew :app:connectedDebugAndroidTest -Pemulator; r=$?; mkdir -p shots; for f in $(adb shell ls /data/local/tmp | tr -d "\r" | grep shot-); do adb pull /data/local/tmp/$f shots/ || true; done; adb logcat -d -s RealCoreTest:I PlaybackTest:I TestRunner:V AndroidRuntime:E | tail -150; exit $r
+          # The usual way of drawing kills the emulator when the screen turns.
+          emulator-options: -no-window -gpu swangle_indirect -no-snapshot -noaudio -no-boot-anim
+          script: bash scripts/emulator-tests.sh
+
+      # A failed test stops here. Only a dead emulator gets a second try.
+      - name: Stop if a test failed
+        if: steps.android.outcome == 'failure' && steps.android.outputs.crashed != 'true'
+        run: exit 1
+
+      - name: Try again after the emulator died
+        if: steps.android.outcome == 'failure'
+        timeout-minutes: 20
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          # The usual way of drawing kills the emulator when the screen turns.
+          emulator-options: -no-window -gpu swangle_indirect -no-snapshot -noaudio -no-boot-anim
+          script: bash scripts/emulator-tests.sh
 
       - uses: actions/upload-artifact@v7
         if: always()

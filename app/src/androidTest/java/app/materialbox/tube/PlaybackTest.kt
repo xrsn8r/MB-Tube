@@ -98,8 +98,8 @@ class PlaybackTest {
         fun way() = app.resources.configuration.orientation
         // From the second on it starts on a button: coming back shows the controls.
         repeat(4) {
-            swipe(0.3f, 0.2f, 0.3f, 0.06f, 100); until("swipe ${it + 1} opens fullscreen", 6) { way() == Configuration.ORIENTATION_LANDSCAPE }; if (it == 0) shot("full")
-            on.uiAutomation.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK); until("back to its page", 6) { way() == Configuration.ORIENTATION_PORTRAIT }; Thread.sleep(800)
+            swipe(0.3f, 0.2f, 0.3f, 0.06f, 100); until("swipe ${it + 1} opens fullscreen") { way() == Configuration.ORIENTATION_LANDSCAPE }; if (it == 0) shot("full")
+            on.uiAutomation.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK); until("back to its page") { way() == Configuration.ORIENTATION_PORTRAIT }; Thread.sleep(800)
         }
         assertTrue("It never stopped", state.playing); assertTrue("No button was pressed", main { playing.position } > 8_000)
     }
@@ -183,8 +183,8 @@ class PlaybackTest {
         open("place"); main { playing.seekTo(20_000) }; until("it's there") { playing.position > 20_500 && !state.loading }
         main { playing.close() }; assertNotNull(app.container.prefs.watched.value["place"])
         open("place"); assertTrue("at ${main { playing.position }}", main { playing.position } >= 20_000)
-        main { playing.seekTo(36_000) }; until("it counts down to the next one") { state.countdown != null }; shot("ended")
-        main { playing.stay() }; Thread.sleep(1_500); assertEquals("place", main { state.item?.video })
+        main { playing.seekTo(36_000) }; until("it counts down to the next one") { state.countdown != null }
+        main { playing.stay() }; shot("ended"); Thread.sleep(1_500); assertEquals("place", main { state.item?.video })
         Log.i("PlaybackTest", "finished ${app.container.prefs.watched.value.keys}"); assertNull(app.container.prefs.watched.value["place"])
     }
 }

@@ -150,7 +150,6 @@ internal fun PauseWhenPipCloses(activity: ComponentActivity, playing: Playing) {
             when (event) {
                 Lifecycle.Event.ON_RESUME -> pip.resumed()
                 Lifecycle.Event.ON_STOP -> if (pip.stopped()) closed()
-                Lifecycle.Event.ON_DESTROY -> if (activity.isInPictureInPictureMode && !activity.isChangingConfigurations) closed()
                 else -> Unit
             }
         }
