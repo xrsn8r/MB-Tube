@@ -56,11 +56,11 @@ internal class Sizing(private val player: ExoPlayer, private val scope: Coroutin
     private companion object { const val PATIENCE = 5_000L }
 }
 
-/** The largest size up to [limit], or the smallest there is. With [below], also everything under it, to move between. */
+/** The largest size up to [limit], or the smallest there is. With [below], what comes under that one instead, to move between: the player would try the same again. */
 internal fun upToSize(tracks: Tracks, limit: Int, below: Boolean = false): TrackSelectionOverride? {
     val sizes = offerOf(tracks, null).sizes; val size = sizes.firstOrNull { it <= limit } ?: sizes.lastOrNull() ?: return null
     val one = onlySize(tracks, size) ?: return null
     if (!below) return one
     val g = tracks.groups.first { it.mediaTrackGroup == one.mediaTrackGroup }
-    return TrackSelectionOverride(g.mediaTrackGroup, (0 until g.length).filter { n -> g.isTrackSupported(n) && g.getTrackFormat(n).let { f -> sizeOf(f.width, f.height)?.let { it <= size } == true } })
+    return (0 until g.length).filter { n -> g.isTrackSupported(n) && g.getTrackFormat(n).let { f -> sizeOf(f.width, f.height)?.let { it < size } == true } }.takeIf { it.isNotEmpty() }?.let { TrackSelectionOverride(g.mediaTrackGroup, it) } ?: one
 }

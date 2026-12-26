@@ -1,5 +1,9 @@
 package app.materialbox.tube
 
+import android.graphics.ImageFormat
+import android.media.ImageReader
+import android.os.Handler
+import android.os.Looper
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import app.materialbox.tube.core.Core
@@ -49,7 +53,9 @@ class SizesTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate); val folder = File(app.cacheDir, "sizes-test"); val limit = MutableStateFlow(size)
         val playing = main { Playing(app, youtube, http, app.container.prefs, scope, Downloads(folder, youtube, http, scope, flowOf(true), { Streams(emptyList(), null) })).apply { largest = { limit.value }; resized = limit } }
         fun until(met: String, m: () -> Boolean) { val end = System.currentTimeMillis() + 30_000; while (System.currentTimeMillis() < end) { if (main(m)) return; Thread.sleep(50) }; throw AssertionError("Not in 30 s: $met. ${main { "${playing.state.value}" }} $asked") }
-        try { main { playing.open(Item("s", title = "Sizes")) }; what(playing, limit, ::until) } finally { stuck = null; main { playing.close() }; scope.cancel(); folder.deleteRecursively() }
+        // Somewhere to draw: without that the player doesn't tell the size.
+        val screen = ImageReader.newInstance(1920, 1080, ImageFormat.PRIVATE, 4).apply { setOnImageAvailableListener({ it.acquireLatestImage()?.close() }, Handler(Looper.getMainLooper())) }
+        try { main { playing.open(Item("s", title = "Sizes")); playing.player.value!!.setVideoSurface(screen.surface) }; what(playing, limit, ::until) } finally { stuck = null; main { playing.close() }; scope.cancel(); screen.close(); folder.deleteRecursively() }
     }
 
     @Test fun opensInTheSizeThatWasAskedFor() = with(1080) { playing, limit, until ->
@@ -62,6 +68,6 @@ class SizesTest {
     }
 
     @Test fun getsSmallerOnlyWhenItCantKeepUp() { stuck = "sizes-stream2.mp4"; with(1080) { playing, _, until ->
-        until("plays smaller") { playing.position > 1_000 }; main { assertTrue("${playing.state.value.offer}", playing.state.value.offer.showing in listOf(360, 720)) }
+        until("plays smaller") { playing.position > 1_000 && playing.state.value.offer.showing != null }; main { assertTrue("${playing.state.value.offer}", playing.state.value.offer.showing in listOf(360, 720)) }
     } }
 }
