@@ -1,5 +1,6 @@
 package app.materialbox.tube
 
+import androidx.compose.foundation.layout.offset
 import app.materialbox.tube.data.id
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performImeAction
@@ -301,7 +302,8 @@ class ScreensTest {
         val colours = listOf(0xFFE0A030, 0xFF2E9E8F, 0xFFD0506A, 0xFFF2F2F2, 0xFF3F6FD8).map { androidx.compose.ui.graphics.Color(it) }
         show("glass") {
             app.materialbox.tube.ui.GlassPage({ androidx.compose.material3.Text("MB Tube", androidx.compose.ui.Modifier.padding(16.dp), style = androidx.compose.material3.MaterialTheme.typography.headlineLarge); androidx.compose.material3.Text("For you", androidx.compose.ui.Modifier.padding(16.dp)) }) {
-                androidx.compose.foundation.layout.Column { for (c in colours) androidx.compose.foundation.layout.Row { androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.padding(start = 16.dp, top = 12.dp).size(200.dp, 70.dp).background(c)); androidx.compose.material3.Text("A title behind it", androidx.compose.ui.Modifier.padding(16.dp)) } }
+                // Scrolled a little, so the first one goes past the top of the screen.
+                androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.offset(y = (-50).dp)) { for (c in colours) androidx.compose.foundation.layout.Row { androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.padding(start = 16.dp, top = 12.dp).size(200.dp, 70.dp).background(c)); androidx.compose.material3.Text("A title behind it", androidx.compose.ui.Modifier.padding(16.dp)) } }
             }
         }
         rule.onNodeWithText("For you").assertIsDisplayed()
