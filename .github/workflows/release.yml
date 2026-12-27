@@ -153,7 +153,7 @@ jobs:
     needs: prepare
     if: needs.prepare.outputs.release == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 80
     steps:
       - uses: actions/checkout@v7
         with:
@@ -177,7 +177,7 @@ jobs:
       - name: Try the core on Android
         id: android
         continue-on-error: true
-        timeout-minutes: 20
+        timeout-minutes: 32
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
@@ -186,16 +186,16 @@ jobs:
           disable-animations: true
           # The usual way of drawing kills the emulator when the screen turns.
           emulator-options: -no-window -gpu swangle_indirect -no-snapshot -noaudio -no-boot-anim
-          script: bash scripts/emulator-tests.sh
+          script: bash scripts/emulator-tests.sh --app-release
 
-      # A failed test stops here. Only a dead emulator gets a second try.
+      # A test that failed twice stops here. Only a dead emulator is started again.
       - name: Stop if a test failed
         if: steps.android.outcome == 'failure' && steps.android.outputs.crashed != 'true'
         run: exit 1
 
       - name: Try again after the emulator died
         if: steps.android.outcome == 'failure'
-        timeout-minutes: 20
+        timeout-minutes: 32
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
@@ -204,7 +204,7 @@ jobs:
           disable-animations: true
           # The usual way of drawing kills the emulator when the screen turns.
           emulator-options: -no-window -gpu swangle_indirect -no-snapshot -noaudio -no-boot-anim
-          script: bash scripts/emulator-tests.sh
+          script: bash scripts/emulator-tests.sh --app-release
 
   publish:
     needs: [prepare, tests, android, emulator]

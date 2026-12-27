@@ -39,7 +39,8 @@ class NewVideosJobTest {
             app.container.subscriptions.add(listOf(Channel(ivy, "Ivy Lane"))); app.container.newVideos.ring(ivy, true)
         }
         until("the check is planned") { app.getSystemService(JobScheduler::class.java).getPendingJob(72) != null }
-        run("cmd jobscheduler run -f ${app.packageName} 72"); until("the first look") { looks == 1 }; Thread.sleep(1_000); assertEquals(0, new().size)
+        // Android may start a newly planned check by itself as well, so there can be more than one look.
+        run("cmd jobscheduler run -f ${app.packageName} 72"); until("the first look") { looks >= 1 }; Thread.sleep(1_000); assertEquals(0, new().size)
         more = true; run("cmd jobscheduler run -f ${app.packageName} 72"); until("the notification") { new().size == 1 }
         val n = new().single().notification; assertEquals("Ivy Lane", n.extras.getString(Notification.EXTRA_TITLE)); assertEquals("Building a boat, new", n.extras.getString(Notification.EXTRA_TEXT))
     }
