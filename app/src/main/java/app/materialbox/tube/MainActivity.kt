@@ -24,6 +24,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(navigationBarStyle = SystemBarStyle.auto(0, 0))
         super.onCreate(savedInstanceState)
+        if (Crash.shown(this)) return
         // A TV has pages of its own.
         if (isTv) { startActivity(Intent(this, TvActivity::class.java)); finish(); return }
         // Coming back from the recent apps brings the old one again.
@@ -46,6 +47,6 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); take(intent) }
     private fun take(intent: Intent) { (if (intent.action == Intent.ACTION_SEND) intent.getStringExtra(Intent.EXTRA_TEXT) else if (intent.action == Intent.ACTION_VIEW) intent.dataString else null)?.let { container.link.value = it } }
 
-    override fun onStop() { super.onStop(); container.front = false; container.sync.request(0) }
-    override fun onStart() { super.onStart(); container.front = true; container.updates.appOpened(); container.cores.appOpened(); container.accounts.check(); container.downloads.start(); container.sync.request(500) }
+    override fun onStop() { super.onStop(); if (Crash.pending(this) != null) return; container.front = false; container.sync.request(0) }
+    override fun onStart() { super.onStart(); if (isFinishing) return; container.front = true; container.updates.appOpened(); container.cores.appOpened(); container.accounts.check(); container.downloads.start(); container.sync.request(500) }
 }

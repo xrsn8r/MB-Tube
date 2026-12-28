@@ -55,7 +55,11 @@ import okhttp3.OkHttpClient
 
 class TubeApp : Application(), SingletonImageLoader.Factory {
     val container by lazy { AppContainer(this) }
-    override fun onCreate() { super.onCreate(); container.cores.start() }
+    override fun onCreate() {
+        super.onCreate(); Crash.watch(this)
+        // After a crash its page comes first, before anything that might have caused it.
+        if (Crash.pending(this) == null) container.cores.start()
+    }
     override fun newImageLoader(context: coil3.PlatformContext) = ImageLoader.Builder(context).components { add(OkHttpNetworkFetcherFactory({ container.http })) }.crossfade(true).build()
 }
 

@@ -21,6 +21,7 @@ import okhttp3.Request
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.function.BiFunction
 import java.util.zip.ZipInputStream
 
@@ -52,16 +53,17 @@ class Cores(private val context: Context, private val http: OkHttpClient, privat
     val state: StateFlow<CoresState> = _state
     private val opened = CompletableDeferred<Core>()
     private val updating = Mutex()
+    private val started = AtomicBoolean()
 
     /** Off the main thread: it takes a moment, and nothing on screen needs it yet. */
-    fun start() { scope.launch(Dispatchers.IO) {
+    fun start() { if (started.compareAndSet(false, true)) scope.launch(Dispatchers.IO) {
         runCatching { store.open(::load) }.fold({ core ->
             core.onAnswer = { call, trouble -> if (store.learn(core.info.number, call, trouble)) _state.value = _state.value.copy(next = "the last version that worked") }
             _state.value = _state.value.copy(using = core.info); opened.complete(core)
         }, { opened.completeExceptionally(CoreTrouble("broken", "The YouTube core couldn't start. Restart the app, or update it.")) })
     } }
 
-    suspend fun core(): Core = opened.await()
+    suspend fun core(): Core { start(); return opened.await() }
 
     /** The core has its own copy of every library it uses, so nothing in the app has to match it. */
     internal fun load(file: File, info: CoreInfo): Core {
@@ -127,10 +129,16 @@ class Cores(private val context: Context, private val http: OkHttpClient, privat
     fun goBack() { val n = _state.value.using?.number ?: return; if (n == builtIn.number) return; store.markBad(n); _state.value = _state.value.copy(next = "an earlier version") }
     val canGoBack get() = _state.value.using?.let { it.number != builtIn.number } == true
 
-    private companion object {
-        const val ASSET = "core.apk"
+    companion object {
+        /** Goes back to the core that came with the app, until there's one newer than those here. Before any is opened. */
+        @SuppressLint("ApplySharedPref") internal fun onlyBuiltIn(context: Context) {
+            val here = File(context.filesDir, "cores").list().orEmpty().mapNotNull { it.removeSuffix(".apk").toIntOrNull() }.map(Int::toString)
+            val prefs = context.getSharedPreferences("cores", Context.MODE_PRIVATE)
+            prefs.edit().putStringSet("bad", prefs.getStringSet("bad", null).orEmpty() + here).putInt("opening", 0).putInt("crashes", 0).commit()
+        }
+        private const val ASSET = "core.apk"
         /** One release that always holds the newest cores. */
-        const val PLACE = "https://github.com/${BuildConfig.REPO}/releases/download/cores"
+        private const val PLACE = "https://github.com/${BuildConfig.REPO}/releases/download/cores"
     }
 }
 

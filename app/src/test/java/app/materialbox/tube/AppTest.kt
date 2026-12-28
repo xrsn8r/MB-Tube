@@ -125,6 +125,13 @@ class AppTest {
         rule.onNodeWithContentDescription("Close player").performClick(); rule.waitUntilDoesNotExist(hasText("Building a small boat"), 5_000)
     }
 
+    /** Never far enough to have a place, and without a picture or a maker. */
+    @Test fun aVideoWithoutALengthWaitsToo() {
+        rule.runOnUiThread { container.playing.open(Item("bare", title = "Only a title")); container.playing.leave() }
+        rule.setContent { CompositionLocalProvider(LocalAppContainer provides container) { TubeTheme { AppRoot() } } }
+        wait("Only a title"); rule.waitForIdle(); shoot("waiting-bare"); rule.onNodeWithContentDescription("Close player").assertExists()
+    }
+
     @Test fun choosesInASheet() {
         rule.setContent { CompositionLocalProvider(LocalAppContainer provides container) { TubeTheme { AppRoot() } } }
         wait("Video popular news"); rule.onNodeWithText("Video popular news").performClick()

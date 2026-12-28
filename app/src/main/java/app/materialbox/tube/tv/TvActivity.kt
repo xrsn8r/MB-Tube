@@ -10,6 +10,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.materialbox.tube.Crash
 import app.materialbox.tube.TubeApp
 import app.materialbox.tube.data.Look
 import app.materialbox.tube.ui.LocalAppContainer
@@ -21,6 +22,7 @@ class TvActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (Crash.shown(this)) return
         setContent {
             CompositionLocalProvider(LocalAppContainer provides container) {
                 val choices by container.prefs.choices.collectAsStateWithLifecycle()
@@ -30,9 +32,9 @@ class TvActivity : ComponentActivity() {
         }
     }
 
-    override fun onStart() { super.onStart(); container.front = true; container.updates.appOpened(); container.cores.appOpened(); container.accounts.check(); container.sync.request(500) }
+    override fun onStart() { super.onStart(); if (isFinishing) return; container.front = true; container.updates.appOpened(); container.cores.appOpened(); container.accounts.check(); container.sync.request(500) }
     /** On a TV another app is over the whole screen, so nothing goes on. */
-    override fun onStop() { super.onStop(); if (!isChangingConfigurations) container.playing.pause(); container.front = false; container.sync.request(0) }
+    override fun onStop() { super.onStop(); if (Crash.pending(this) != null) return; if (!isChangingConfigurations) container.playing.pause(); container.front = false; container.sync.request(0) }
 }
 
 /** A TV or a box for one, which is used with a remote and has little memory. */

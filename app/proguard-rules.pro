@@ -15,3 +15,7 @@
 # The signature checker, for downloaded cores.
 -keep class com.android.apksig.internal.** { *; }
 -dontwarn sun.security.**
+
+# Crash reports have to be readable.
+-dontobfuscate
+-keepattributes SourceFile,LineNumberTable
