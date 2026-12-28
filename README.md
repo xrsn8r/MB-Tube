@@ -8,7 +8,7 @@ YouTube for Android in the MaterialBox style.
 - **Shorts:** a tab of their own, swiped up and down. What comes next is based on those you liked or watched to the end, also without an account. Don't want them? One switch hides them everywhere but in search and on channel pages.
 - **Queue:** press and hold a video, or tap its three dots, to play it next or add it to the queue. Playlists play from start to end.
 - **Links:** YouTube links from other apps can open here, once Android's settings allow it. Sharing a link to MB Tube always works.
-- **Comments:** read them and their replies right under the video, while it keeps playing.
+- **Comments:** read them and their replies right under the video, while it keeps playing. On TV they open from a button in the player.
 - **Lit by what you watch:** every page takes the colour of its first video, and the player that of the one playing.
 - **You:** carry on with the video you were in the middle of, with your playlists and the history by day.
 - **Your look:** follow the system, or stay light or dark, with a pure black background for OLED screens.

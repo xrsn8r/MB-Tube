@@ -32,6 +32,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Comment
 import androidx.compose.material.icons.automirrored.rounded.List
 import androidx.compose.material.icons.outlined.ThumbUp
 import androidx.compose.material.icons.rounded.Bedtime
@@ -138,7 +139,10 @@ internal fun TvPicture(playing: Playing) {
     )
 }
 
-private enum class Over { NOTHING, CONTROLS, CHOICES, MORE }
+private enum class Over { NOTHING, CONTROLS, CHOICES, MORE, COMMENTS;
+    /** Whether it has the remote to itself, over the controls. */
+    val list get() = this > CONTROLS
+}
 
 /**
  * For the remote. While nothing is over the video: OK pauses, left and right go back and forward (hold to go faster), up
@@ -156,7 +160,8 @@ internal fun TvPlayer(playing: Playing, signedIn: Boolean, picture: @Composable 
 
     var over by remember { mutableStateOf(Over.CONTROLS) }; var presses by remember { mutableIntStateOf(0) }; var sheet by remember { mutableStateOf(Sheet.QUALITY) }; var seek by remember { mutableStateOf<TvSeek?>(null) }
     // Kept here, as the controls go away while a list is open.
-    val knobs = remember { Sheet.entries.associateWith { FocusRequester() } }
+    val knobs = remember { Sheet.entries.associateWith { FocusRequester() } }; val talk = remember { FocusRequester() }
+    val comments = remember(item?.video, s.about?.comments) { s.about?.comments?.let(playing::comments) }
     val root = remember { FocusRequester() }; val play = remember { FocusRequester() }; val action = remember { FocusRequester() }
     /** The button that opened what's on top, to go back to. */
     var from by remember { mutableStateOf<FocusRequester?>(null) }
@@ -167,8 +172,10 @@ internal fun TvPlayer(playing: Playing, signedIn: Boolean, picture: @Composable 
     fun hide() { over = Over.NOTHING }
     LaunchedEffect(over, presses, s.playing, seek) { if (over == Over.CONTROLS && s.playing && seek == null) { delay(5_000); hide() } }
     LaunchedEffect(s.ended, asks) { if (s.ended && !asks) show() else if (asks) hide() }
+    // The next video may start while the comments of this one are open.
+    LaunchedEffect(comments == null) { if (comments == null && over == Over.COMMENTS) hide() }
     LaunchedEffect(over, offers, asks, broken, item?.video) {
-        if (over == Over.CHOICES || over == Over.MORE) return@LaunchedEffect
+        if (over.list) return@LaunchedEffect
         val to = if (broken || over == Over.NOTHING && offers) action else if (over == Over.CONTROLS) from ?: play else root
         to.take()
     }
@@ -186,7 +193,7 @@ internal fun TvPlayer(playing: Playing, signedIn: Boolean, picture: @Composable 
     BackHandler {
         when {
             seek?.sent == false -> seek = null
-            over == Over.CHOICES || over == Over.MORE -> { over = Over.CONTROLS; presses++ }
+            over.list -> { over = Over.CONTROLS; presses++ }
             broken -> onExit()
             asks -> { playing.stay(); show() }
             over == Over.CONTROLS && !s.ended -> hide()
@@ -224,10 +231,10 @@ internal fun TvPlayer(playing: Playing, signedIn: Boolean, picture: @Composable 
         picture(playing)
         if (s.loading && !s.ended && !broken) Spinner(Modifier.align(Alignment.Center).size(64.dp))
         AnimatedVisibility((over == Over.CONTROLS || over == Over.NOTHING && seek != null) && !broken, enter = fadeIn(), exit = fadeOut()) {
-            Controls(s, seek?.to ?: at, seek != null, playing, signedIn, buttons = over == Over.CONTROLS, play, knobs, from, onStep = ::step, onSheet = { it, button -> from = button; sheet = it; over = Over.CHOICES }, onMore = { from = it; over = Over.MORE }, onChannel)
+            Controls(s, seek?.to ?: at, seek != null, playing, signedIn, buttons = over == Over.CONTROLS, play, knobs, talk, from, onStep = ::step, onSheet = { it, button -> from = button; sheet = it; over = Over.CHOICES }, onMore = { from = it; over = Over.MORE }, onComments = if (comments == null) null else ({ from = it; over = Over.COMMENTS }), onChannel)
         }
         // Over the video, or over the controls when those are there.
-        if (!broken && over != Over.CHOICES && over != Over.MORE) Row(Modifier.align(Alignment.BottomEnd).padding(end = TvSide, bottom = if (over == Over.CONTROLS) 190.dp else TvTop + 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        if (!broken && !over.list) Row(Modifier.align(Alignment.BottomEnd).padding(end = TvSide, bottom = if (over == Over.CONTROLS) 190.dp else TvTop + 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             if (asks) NextCard(s.next!!, s.countdown!!, action, { playing.next() }) { playing.stay(); show() }
             else if (segment != null) TvButton("Skip ${Part.of(segment.kind)?.skipped ?: "this part"}", Icons.Rounded.FastForward, main = true, modifier = Modifier.focusRequester(action)) { playing.skip() }
         }
@@ -236,6 +243,7 @@ internal fun TvPlayer(playing: Playing, signedIn: Boolean, picture: @Composable 
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { TvButton("Try again", main = true, modifier = Modifier.focusRequester(action)) { playing.again() }; TvButton("Close", onClick = onExit) }
         }
         if (over == Over.CHOICES) choicesOf(sheet, s, at, playing)?.let { (title, all) -> ChoicePanel(title, all) { over = Over.CONTROLS; presses++ } }
+        if (over == Over.COMMENTS) comments?.let { TvComments(it) }
         if (over == Over.MORE) MoreVideos(remember(s.about, queue) { (queue + listOfNotNull(s.about?.upNext) + s.about?.next.orEmpty().flatMap { it.items }).filter { it.video != null && !it.short && it.video != item?.video }.distinctBy { it.video }.take(30) }) { v -> hide(); playing.open(v) }
         said?.let { Text(it, Modifier.align(Alignment.TopCenter).padding(top = TvTop).background(Color.Black.copy(alpha = 0.75f), CircleShape).padding(horizontal = 18.dp, vertical = 10.dp), Color.White, style = MaterialTheme.typography.titleSmall) }
     }
@@ -243,8 +251,8 @@ internal fun TvPlayer(playing: Playing, signedIn: Boolean, picture: @Composable 
 
 @Composable
 private fun Controls(
-    s: PlayState, at: Long, seeking: Boolean, playing: Playing, signedIn: Boolean, /** Without them it's only the line, while someone goes back or forward. */ buttons: Boolean, play: FocusRequester, knobs: Map<Sheet, FocusRequester>, back: FocusRequester?,
-    onStep: (Boolean, Int) -> Unit, onSheet: (Sheet, FocusRequester) -> Unit, onMore: (FocusRequester) -> Unit, onChannel: (Channel) -> Unit,
+    s: PlayState, at: Long, seeking: Boolean, playing: Playing, signedIn: Boolean, /** Without them it's only the line, while someone goes back or forward. */ buttons: Boolean, play: FocusRequester, knobs: Map<Sheet, FocusRequester>, talk: FocusRequester, back: FocusRequester?,
+    onStep: (Boolean, Int) -> Unit, onSheet: (Sheet, FocusRequester) -> Unit, onMore: (FocusRequester) -> Unit, onComments: ((FocusRequester) -> Unit)?, onChannel: (Channel) -> Unit,
 ) = Box(Modifier.fillMaxSize().drawBehind { drawRect(Brush.verticalGradient((if (buttons) 0.35f else 0.55f) to Color.Transparent, 1f to Color.Black.copy(alpha = 0.92f))) }, Alignment.BottomStart) {
     val length = s.lengthMs; val chapters = s.about?.chapters.orEmpty(); val chapter = chapterAt(chapters, at)
     Column(Modifier.fillMaxWidth().padding(start = TvSide, end = TvSide, bottom = TvTop)) {
@@ -283,6 +291,7 @@ private fun Controls(
             val liked = s.about?.liked
             if (signedIn && liked != null) Knob(if (liked == 1) Icons.Rounded.ThumbUp else Icons.Outlined.ThumbUp, if (liked == 1) "Liked" else "Like") { playing.like(if (liked == 1) 0 else 1) }
             s.maker?.let { id -> Knob(Icons.Rounded.Person, s.about?.author ?: "Channel") { onChannel(Channel(id, s.about?.author.orEmpty(), s.about?.authorImage)) } }
+            onComments?.let { open -> Knob(Icons.AutoMirrored.Rounded.Comment, "Comments", talk) { open(talk) } }
             val more = knobs.getValue(Sheet.MORE); Knob(Icons.Rounded.VideoLibrary, "More videos", more) { onMore(more) }
         }
     }

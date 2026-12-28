@@ -43,4 +43,5 @@ The same as MaterialBox 2: Material 3 Expressive, calm, dark first, a little haz
 - Search never opens the keyboard by itself.
 - A TV box is slow and has little memory: no live blur, and less of a video kept ready (`Playing.prepare`). The backdrop is a small picture that's drawn softly.
 - In the player nothing is needed to pause (OK) or to go back and forward (left and right, faster while held). Up or down brings the controls, Back takes them away.
+- Lists over the video open at the side and keep the remote until Back. Comments (`TvComments`) stay dark where other choices turn white, as a long one would light up the room, and the arrows go through a long one before leaving it.
 - `TvTest` uses the whole app with only the keys of a remote.

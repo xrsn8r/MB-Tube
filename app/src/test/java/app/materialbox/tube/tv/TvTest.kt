@@ -73,6 +73,8 @@ class TvTest {
     private fun v(n: Int, what: String) = """{"video":"$what$n","channel":"$id","title":"${names[n % names.size]}","about":"Ivy Lane • 1.${n}M views • ${n + 1} days ago","image":"https://i/${n * 3 + what.length}","badge":"1$n:20"}"""
     private fun some(what: String, count: Int = 8) = (0 until count).joinToString(",") { v(it, what) }
 
+    private var talk: (String) -> String = { """{"error":{"kind":"offline","message":"x"}}""" }
+
     @Before fun start() {
         SingletonImageLoader.setUnsafe(ImageLoader.Builder(rule.activity).components {
             add(Interceptor { chain ->
@@ -84,6 +86,7 @@ class TvTest {
         container.prefs.change { copy(titles = false, pictures = false, dislikes = false, black = false, quality = 1080) }
         container.core = { Core(CoreInfo(1, 2, "", "", ""), BiFunction { call, asked ->
             when (call) {
+                "comments" -> talk(asked)
                 "topic" -> """{"ok":[{"title":"Top","items":[${some(asked.substringAfter(":\"").substringBefore('"'))}]}]}"""
                 "signIn" -> """{"ok":{"code":"QRS TUV WXY"}}"""; "signing" -> """{"ok":{"waiting":true,"accounts":[]}}"""
                 "search" -> """{"ok":[{"title":"Results","items":[{"channel":"$id","title":"Ivy Lane","about":"@ivy • 420K subscribers","image":"https://i/5"},${some("found")}]}]}"""
@@ -172,6 +175,32 @@ class TvTest {
         // What goes with it.
         press(Key.DirectionUp); focusIsOn("Pause"); press(Key.DirectionRight, 9); focusIsOn("More videos"); press(Key.DirectionCenter); wait("More videos"); shoot("tv-player-more"); press(Key.Back); focusIsOn("More videos")
         press(Key.Back); press(Key.Back); until("closed") { container.playing.state.value.item == null }; wait("For you")
+    }
+
+    @Test fun readsTheComments() {
+        val long = (1..24).joinToString(" ") { "Line $it of a long story about a boat and the winter it was built in." }
+        fun one(n: Int, text: String, more: String = "") = """{"id":"k$n","author":"@reader$n","image":"https://i/${n + 30}","text":"$text","date":"$n days ago","likes":"${n * 7}"$more}"""
+        talk = { asked ->
+            when (asked.substringAfter(":\"").substringBefore('"')) {
+                "talk" -> """{"ok":{"items":[${one(1, "The steam bending at 4:10 is the best I have seen.", ""","replies":"2 replies","list":"under1"""")},${one(2, long)},${(3..12).joinToString(",") { one(it, "Comment number $it") }}],"next":"talk2"}}"""
+                "talk2" -> """{"ok":{"items":[${one(13, "The very last one")}]}}"""
+                "under1" -> """{"ok":{"items":[${one(21, "Agreed, I watched it twice")},${one(22, "What wood is it?")}]}}"""
+                else -> """{"error":{"kind":"offline","message":"x"}}"""
+            }
+        }
+        open(); wait("For you"); press(Key.DirectionCenter); until("a video") { container.playing.state.value.item != null }; rule.waitForIdle()
+        show(state, 400_000); wait("Building a small boat in one winter"); focusIsOn("Pause"); press(Key.DirectionRight, 9); focusIsOn("More videos")
+        // Only there when the video has comments.
+        assertTrue(rule.onAllNodes(hasContentDescription("Comments")).fetchSemanticsNodes().isEmpty()); press(Key.Back)
+        show(state.copy(about = state.about!!.copy(comments = "talk")), 400_000); press(Key.DirectionUp); focusIsOn("Pause"); press(Key.DirectionRight, 9); press(Key.DirectionLeft); focusIsOn("Comments")
+        press(Key.DirectionCenter); wait("Comments"); focusIsOn("The steam bending"); shoot("tv-comments")
+        // OK opens the replies, and closes them again.
+        press(Key.DirectionCenter); wait("What wood is it?"); shoot("tv-comments-replies"); press(Key.DirectionDown); focusIsOn("Agreed"); press(Key.DirectionUp); press(Key.DirectionCenter); rule.waitUntilDoesNotExist(hasText("What wood is it?"), 5_000)
+        // A long one is read to its end before the next.
+        press(Key.DirectionDown); focusIsOn("a long story"); press(Key.DirectionCenter); press(Key.DirectionDown); focusIsOn("a long story"); shoot("tv-comments-long")
+        press(Key.DirectionDown, 24); until("the last one") { rule.onAllNodes(hasText("The very last one", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+        press(Key.DirectionLeft); assertTrue(focused().size == 1)
+        press(Key.Back); focusIsOn("Comments"); assertTrue(container.playing.state.value.playing)
     }
 
     @Test fun offersToSkipAndToGoOn() {
