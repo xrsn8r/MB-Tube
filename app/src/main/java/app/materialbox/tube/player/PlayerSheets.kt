@@ -34,8 +34,11 @@ internal data class Choice(val label: String, val on: Boolean, val about: String
 private val SPEEDS = listOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
 
 @Composable
-internal fun PlayerSheet(sheet: Sheet, s: PlayState, at: Long, playing: Playing, onDismiss: () -> Unit) {
-    val (title, choices) = when (sheet) {
+internal fun PlayerSheet(sheet: Sheet, s: PlayState, at: Long, playing: Playing, onDismiss: () -> Unit) { val (title, choices) = choicesOf(sheet, s, at, playing) ?: return; ChoiceSheet(title, choices, onDismiss) }
+
+/** What there is to choose from, or null for a sheet that isn't a list. */
+internal fun choicesOf(sheet: Sheet, s: PlayState, at: Long, playing: Playing): Pair<String, List<Choice>>? =
+    when (sheet) {
         Sheet.QUALITY -> "Quality" to listOf(Choice("Auto", s.size == null, "The size in Settings, lower when your connection can't keep up") { playing.size(null) }) + s.offer.sizes.map { Choice(sizeName(it), s.size == it) { playing.size(it) } }
         Sheet.SUBTITLES -> "Subtitles" to listOf(Choice("Off", s.offer.subtitles.none { it.on }) { playing.subtitles(null) }) + s.offer.subtitles.map { Choice(it.label, it.on) { playing.subtitles(it) } }
         Sheet.AUDIO -> "Spoken language" to s.offer.audio.map { Choice(it.label, it.on) { playing.audio(it) } }
@@ -44,11 +47,9 @@ internal fun PlayerSheet(sheet: Sheet, s: PlayState, at: Long, playing: Playing,
             listOf(Choice("Off", on == null) { playing.awake() }, Choice("After this video", on != null && on.until == null) { playing.sleepAtEnd() }) + listOf(10, 20, 30, 45, 60, 90).map { n -> Choice("$n minutes", false) { playing.sleepIn(n) } } +
                 listOfNotNull(on?.takeIf { it.until != null }?.let { Choice(it.told()!!, true) {} })
         }
-        Sheet.SAVE, Sheet.DOWNLOAD, Sheet.MORE, Sheet.ABOUT, Sheet.QUEUE -> return
+        Sheet.SAVE, Sheet.DOWNLOAD, Sheet.MORE, Sheet.ABOUT, Sheet.QUEUE -> null
         Sheet.CHAPTERS -> "Chapters" to s.about?.chapters.orEmpty().let { all -> val here = chapterAt(all, at); all.map { Choice(it.title, it == here, clock(it.startMs)) { playing.seekTo(it.startMs) } } }
     }
-    ChoiceSheet(title, choices, onDismiss)
-}
 
 @Composable
 private fun ChoiceSheet(title: String, choices: List<Choice>, onDismiss: () -> Unit) = GlassSheet(onDismiss) { Choices(title, choices, onDismiss) }

@@ -24,6 +24,7 @@ YouTube for Android in the MaterialBox style.
 - **Speed:** remembered for each channel, so talks can play faster and everything else as usual.
 - **Backup:** settings, bells, speeds, watch history and channels in one file, for another phone. The YouTube sign-in is never in it.
 - **Sync:** the same watch history, places, followed channels, bells, speeds and settings on all your devices, through your own [MaterialBox server](https://github.com/xrsn8r/MaterialBox/tree/main/server) (1.19.0 or newer). Everything is locked on the phone first, so the server can't read it. Picture sizes and notifications stay per device, and the YouTube sign-in never leaves it. Clearing the history clears it on all of them.
+- **On TV:** the same app on an Android TV or Google TV box, with pages made for a remote. It has your subscriptions, history and sync too.
 - **Also:** chapters, subtitles, other spoken languages, quality, a sleep timer, what's up next, and carrying on where you left off, also after the app was closed.
 
 ## The core updates by itself
@@ -40,7 +41,7 @@ An app update is still needed when the player itself has to change, or when Smar
 - `core/`: the package. `Entry.kt` is the only thing the app calls, with JSON in and out, so the two share no code.
 - `smarttube/`: SmartTube's own code, as submodules. Nothing in it is changed.
 - `smarttube-build/`: how it's built here.
-- `app/`: the app. `core/CoreStore.kt` decides which core to use, `player/Playing.kt` is the one player, `player/PlayerHost.kt` shows it over the app, and `sync/` keeps devices the same.
+- `app/`: the app. `core/CoreStore.kt` decides which core to use, `player/Playing.kt` is the one player, `player/PlayerHost.kt` shows it over the app, `sync/` keeps devices the same, and `tv/` is the app on a TV.
 
 Clone with `git clone --recurse-submodules`. How to release: [RELEASING.md](RELEASING.md).
 

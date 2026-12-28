@@ -15,12 +15,12 @@ for route in HomeRoute SettingsRoute; do
   else echo "::error::R8 removed parts of $route; the app would crash at launch"; status=1; fi
 done
 # Android creates these by the name in the manifest.
-for cls in TubeApp MainActivity update.InstallResult player.PlaybackService; do
+for cls in TubeApp MainActivity tv.TvActivity update.InstallResult player.PlaybackService; do
   if grep -qE "^C .*app\.materialbox\.tube\.${cls//./\\.}$" <<< "$DEX"; then echo "class kept: $cls"
   else echo "::error::R8 removed or renamed $cls"; status=1; fi
 done
 # Without these two nothing plays.
-for file in assets/core.apk lib/arm64-v8a/libj2v8.so; do
+for file in assets/core.apk lib/arm64-v8a/libj2v8.so lib/armeabi-v7a/libj2v8.so; do
   if grep -q " $file$" <<< "$FILES"; then echo "file there: $file"; else echo "::error::$file is missing from the app"; status=1; fi
 done
 exit $status

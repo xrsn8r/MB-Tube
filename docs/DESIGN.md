@@ -34,3 +34,13 @@ The same as MaterialBox 2: Material 3 Expressive, calm, dark first, a little haz
 ## Corners and text
 - 12 inside cards, 20 for cards, 28 for sheets, and pills for buttons and chips.
 - MB Round everywhere (`ui/Theme.kt`), bold for titles.
+
+## On a TV
+- White means "the remote is here", and nothing else is white. A main button is a lighter grey until the remote is on it.
+- Something always has focus, and it can be seen from across the room: an outline, a little larger, and the picture's light around it. A button that's pressed doesn't go away under the remote; it changes what it says, or focus goes to what it opened.
+- The app starts on the first video to carry on with, not on the side bar. Going back lands on the card you came from (`TvPlace`), one for every page that's open.
+- Down follows what belongs together before what's nearest: from a channel's button to its open tab.
+- Search never opens the keyboard by itself.
+- A TV box is slow and has little memory: no live blur, and less of a video kept ready (`Playing.prepare`). The backdrop is a small picture that's drawn softly.
+- In the player nothing is needed to pause (OK) or to go back and forward (left and right, faster while held). Up or down brings the controls, Back takes them away.
+- `TvTest` uses the whole app with only the keys of a remote.

@@ -36,8 +36,9 @@ android {
         targetSdk = 36
         versionCode = versionCodeValue
         versionName = versionNameValue
-        // The JavaScript engine for the core: arm64 for phones, x86_64 for the emulator that tests it.
-        ndk { abiFilters += if (project.hasProperty("emulator")) listOf("x86_64") else listOf("arm64-v8a") }
+        // The JavaScript engine for the core: arm64 for phones, armeabi-v7a for TV boxes such as the onn 4K (a 32-bit
+        // system on a 64-bit chip), x86_64 for the emulator that tests it. Android only unpacks the one it needs.
+        ndk { abiFilters += if (project.hasProperty("emulator")) listOf("x86_64") else listOf("arm64-v8a", "armeabi-v7a") }
         buildConfigField("String", "REPO", "\"xrsn8r/MB-Tube\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

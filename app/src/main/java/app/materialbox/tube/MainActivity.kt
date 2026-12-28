@@ -1,5 +1,7 @@
 package app.materialbox.tube
 
+import app.materialbox.tube.tv.TvActivity
+import app.materialbox.tube.tv.isTv
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
@@ -22,6 +24,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(navigationBarStyle = SystemBarStyle.auto(0, 0))
         super.onCreate(savedInstanceState)
+        // A TV has pages of its own.
+        if (isTv) { startActivity(Intent(this, TvActivity::class.java)); finish(); return }
         // Coming back from the recent apps brings the old one again.
         if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) take(intent)
         setContent {

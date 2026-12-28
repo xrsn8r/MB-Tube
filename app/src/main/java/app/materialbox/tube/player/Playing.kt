@@ -2,27 +2,22 @@
 
 package app.materialbox.tube.player
 
-import app.materialbox.tube.data.Subscriptions
-import app.materialbox.tube.data.short
-import kotlinx.coroutines.flow.emptyFlow
-import kotlinx.coroutines.flow.Flow
-import androidx.media3.exoplayer.source.MergingMediaSource
-import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
-import androidx.media3.common.MimeTypes
-import app.materialbox.tube.data.Downloads
-import app.materialbox.tube.data.Download
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import androidx.compose.foundation.layout.add
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.unit.coerceAtLeast
 import androidx.core.net.toUri
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.ForwardingSimpleBasePlayer
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
@@ -30,11 +25,14 @@ import androidx.media3.common.VideoSize
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.dash.DashMediaSource
 import androidx.media3.exoplayer.dash.manifest.DashManifestParser
 import androidx.media3.exoplayer.hls.HlsMediaSource
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
+import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.session.MediaSession
 import app.materialbox.tube.MainActivity
@@ -42,25 +40,38 @@ import app.materialbox.tube.attempt
 import app.materialbox.tube.core.CoreTrouble
 import app.materialbox.tube.data.About
 import app.materialbox.tube.data.Comments
+import app.materialbox.tube.data.Download
+import app.materialbox.tube.data.Downloads
 import app.materialbox.tube.data.Item
 import app.materialbox.tube.data.Kept
 import app.materialbox.tube.data.Part
 import app.materialbox.tube.data.Prefs
 import app.materialbox.tube.data.Segment
 import app.materialbox.tube.data.Skipping
+import app.materialbox.tube.data.Subscriptions
 import app.materialbox.tube.data.Video
 import app.materialbox.tube.data.YouTube
+import app.materialbox.tube.data.short
 import app.materialbox.tube.data.trouble
+import app.materialbox.tube.tv.TvActivity
+import app.materialbox.tube.tv.isTv
+import app.materialbox.tube.update.Update
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
@@ -322,11 +333,13 @@ class Playing(private val app: Context, private val youtube: YouTube, http: OkHt
 
     private fun prepare() {
         if (_player.value != null) return
-        val player = ExoPlayer.Builder(app).setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
+        // A TV box gives an app far less memory than a phone, so less of the video is kept ready there.
+        val buffer = DefaultLoadControl.Builder().apply { if (app.isTv) setTargetBufferBytes(40 * 1024 * 1024) }.build()
+        val player = ExoPlayer.Builder(app).setLoadControl(buffer).setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
             .setHandleAudioBecomingNoisy(true).setWakeMode(C.WAKE_MODE_NETWORK).setSeekBackIncrementMs(10_000).setSeekForwardIncrementMs(10_000).build()
         player.addListener(Listening(player)); player.setPlaybackSpeed(_state.value.speed)
         sizing = Sizing(player, scope, largest()); _player.value = player; showPicture(seen); fitting = scope.launch { resized.collect { sizing?.limit(largest()) } }
-        session = MediaSession.Builder(app, Outside(player)).setSessionActivity(PendingIntent.getActivity(app, 0, Intent(app, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)).build().also { PlaybackService.publish(app, it) }
+        session = MediaSession.Builder(app, Outside(player)).setSessionActivity(PendingIntent.getActivity(app, 0, Intent(app, if (app.isTv) TvActivity::class.java else MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)).build().also { PlaybackService.publish(app, it) }
     }
 
     private inner class Listening(private val player: ExoPlayer) : Player.Listener {

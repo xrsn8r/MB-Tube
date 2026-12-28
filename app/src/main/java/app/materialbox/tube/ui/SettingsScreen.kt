@@ -83,6 +83,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.materialbox.tube.BuildConfig
+import app.materialbox.tube.MainActivity
 import app.materialbox.tube.core.CoresState
 import app.materialbox.tube.data.Backup
 import app.materialbox.tube.data.Choices
@@ -100,6 +101,7 @@ import app.materialbox.tube.player.Glow
 import app.materialbox.tube.player.Picture
 import app.materialbox.tube.player.sizeName
 import app.materialbox.tube.sync.Waiting
+import app.materialbox.tube.tv.startOver
 import app.materialbox.tube.update.Update
 import app.materialbox.tube.update.UpdateState
 import app.materialbox.tube.update.Updates
@@ -113,8 +115,7 @@ fun SettingsScreen(onBack: () -> Unit) {
     val choices by container.prefs.choices.collectAsStateWithLifecycle()
     val history by container.history.state.collectAsStateWithLifecycle()
     Settings(choices, container.prefs::change, cores, container.cores.canGoBack, update, onBack, container.cores::check, container.cores::goBack, {
-        // A new process, which is what opens the new core.
-        context.startActivity(Intent.makeRestartActivityTask(context.packageManager.getLaunchIntentForPackage(context.packageName)!!.component)); Runtime.getRuntime().exit(0)
+        context.startOver(MainActivity::class.java)
     }, { container.updates.check() }, container.updates::install, history.size, signedIn = container.accounts.me.collectAsStateWithLifecycle().value != null, sync = { SyncSettings() }, syncLine = syncLine(container.sync.state.collectAsStateWithLifecycle().value), backup = { BackupSettings() }) { container.history.change { emptyList() }; container.prefs.forgetPlaces(); container.shorts.forget() }
 }
 

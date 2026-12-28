@@ -98,7 +98,7 @@ private fun SignIn(state: SyncState) {
     var address by rememberSaveable(state.server) { mutableStateOf(state.server?.removePrefix("https://").orEmpty()) }
     var code by remember { mutableStateOf<SignInCode?>(null) }
     var waiting by remember { mutableStateOf<Job?>(null) }
-    Quiet("Keeps your watch history, where you left off, the channels you follow without an account, bells, speeds and settings the same on all your devices, through your MaterialBox server. Everything is locked on this phone first, so the server can't read it. Your YouTube sign-in never leaves it.")
+    Quiet("Keeps your watch history, where you left off, the channels you follow without an account, bells, speeds and settings the same on all your devices, through your MaterialBox server. Everything is locked on this device first, so the server can't read it. Your YouTube sign-in never leaves it.")
     val c = code
     if (c == null) {
         Field(address, { address = it }, "Your server's address", KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false), hint = "sync.example.com")
@@ -165,7 +165,7 @@ private fun Locked() {
     }
     if (sure) AlertDialog(
         { sure = false }, title = { Text("Start over?") },
-        text = { Text("The server forgets what was synced so far, and gets what's on this phone instead, with a new key. Your other devices keep what they have and need the new key to sync again.") },
+        text = { Text("The server forgets what was synced so far, and gets what's on this device instead, with a new key. Your other devices keep what they have and need the new key to sync again.") },
         confirmButton = { TextButton({ sure = false; doing { sync.startOver() } }) { Text("Start over") } },
         dismissButton = { TextButton({ sure = false }) { Text("Cancel") } },
     )
@@ -199,8 +199,8 @@ private fun Synced(state: SyncState) {
         confirmButton = { TextButton({ showKey = false }) { Text("Done") } },
     )
     if (leaving) AlertDialog(
-        { leaving = false }, title = { Text("Stop syncing on this phone?") },
-        text = { Text("Everything stays on this phone and on the server. To sign in again you need the sync key, or another device that has it.") },
+        { leaving = false }, title = { Text("Stop syncing on this device?") },
+        text = { Text("Everything stays on this device and on the server. To sign in again you need the sync key, or another device that has it.") },
         confirmButton = { TextButton({ leaving = false; container.scope.launch { sync.signOut() } }) { Text("Sign out") } },
         dismissButton = { TextButton({ leaving = false }) { Text("Cancel") } },
     )
