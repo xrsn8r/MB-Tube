@@ -48,8 +48,6 @@ class Updates(private val context: Context, http: OkHttpClient, private val scop
         }
     }
 
-    fun dismiss() { (_state.value as? UpdateState.Available)?.let { _state.value = it.copy(dismissed = true) } ?: run { _state.value = UpdateState.Idle } }
-
     fun install(update: Update) {
         if (!context.packageManager.canRequestPackageInstalls()) {
             _state.value = UpdateState.NeedsPermission(update)

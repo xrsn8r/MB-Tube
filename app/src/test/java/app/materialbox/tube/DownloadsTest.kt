@@ -3,7 +3,6 @@ package app.materialbox.tube
 import android.app.Application
 import app.materialbox.tube.core.Core
 import app.materialbox.tube.core.CoreInfo
-import app.materialbox.tube.data.Download
 import app.materialbox.tube.data.Downloads
 import app.materialbox.tube.data.Item
 import app.materialbox.tube.data.Video

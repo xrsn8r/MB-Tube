@@ -16,7 +16,7 @@ sealed interface UpdateState {
     data object Idle : UpdateState
     data object Checking : UpdateState
     data object UpToDate : UpdateState
-    data class Available(val update: Update, val dismissed: Boolean = false) : UpdateState
+    data class Available(val update: Update) : UpdateState
     /** Android asks once whether this app may install updates. */
     data class NeedsPermission(val update: Update) : UpdateState
     data class Downloading(val update: Update, val progress: Float) : UpdateState

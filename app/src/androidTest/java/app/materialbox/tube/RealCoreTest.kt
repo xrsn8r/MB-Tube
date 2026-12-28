@@ -3,7 +3,6 @@ package app.materialbox.tube
 import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import app.materialbox.tube.core.CoreInfo
 import app.materialbox.tube.core.CoreStore
 import app.materialbox.tube.core.CoreTrouble
 import app.materialbox.tube.data.trouble
