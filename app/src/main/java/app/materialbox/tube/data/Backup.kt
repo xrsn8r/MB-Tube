@@ -1,7 +1,10 @@
 package app.materialbox.tube.data
 
+import androidx.compose.foundation.layout.add
 import app.materialbox.tube.AppContainer
+import app.materialbox.tube.update.Update
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 
 /** What's only on this phone, for another one. The sign-in to YouTube and downloads are never in it. */
@@ -17,7 +20,7 @@ data class Backup(
         private const val FORM = 1
         private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; explicitNulls = false; coerceInputValues = true }
 
-        fun of(app: AppContainer) = Backup(FORM, app.prefs.choices.value, app.bells.state.value, app.speeds.state.value, app.subscriptions.own, app.history.state.value, app.prefs.watched.value, app.shorts.taste)
+        fun of(app: AppContainer) = Backup(FORM, app.prefs.choices.value, app.bells.state.value, app.speeds.state.value, app.subscriptions.own.value, app.history.state.value, app.prefs.watched.value, app.shorts.taste)
 
         /** Fails with words for the screen. */
         fun read(text: String): Backup {
@@ -33,7 +36,7 @@ fun AppContainer.restore(b: Backup) {
     prefs.change { b.choices.copy(notify = notify) }
     bells.change { Bells(it.on - b.bells.off + b.bells.on, it.off - b.bells.on + b.bells.off) }
     speeds.change { it + b.speeds.filterValues { x -> x in 0.25f..2f } }
-    history.change { (it + b.history).distinctBy { v -> v.video }.take(300) }
+    history.change { (it + b.history).distinctBy { v -> v.video }.newestFirst() }
     prefs.addPlaces(b.places); shorts.addLiked(b.shorts)
     if (subscriptions.add(b.channels) > 0) subscriptions.refresh(manual = true)
 }

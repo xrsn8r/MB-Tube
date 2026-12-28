@@ -137,7 +137,7 @@ private fun OpenVideo(playing: Playing, prefs: Prefs, subscriptions: Subscriptio
     LaunchedEffect(playing) { playing.notices.collect { ui.toast = it } }
     LaunchedEffect(ui.toast) { if (ui.toast != null) { delay(2_000); ui.toast = null } }
     // The controls leave by themselves a few seconds after the last touch.
-    LaunchedEffect(ui.controlsVisible, ui.interactions, s.playing, s.loading, ui.sheet) { if (ui.controlsVisible && s.playing && !s.loading && ui.sheet == null) { delay(3_500); ui.controlsVisible = false } }
+    LaunchedEffect(ui.controlsVisible, ui.interactions, s.playing, s.loading, ui.sheet, ui.sliding) { if (ui.controlsVisible && s.playing && !s.loading && ui.sheet == null && !ui.sliding) { delay(3_500); ui.controlsVisible = false } }
 
     var texture by remember { mutableStateOf<TextureView?>(null) }
     val glowing = c.glow && !saving
@@ -227,15 +227,15 @@ private fun OpenVideo(playing: Playing, prefs: Prefs, subscriptions: Subscriptio
                     ) {
                         val doing = remember(playing, motion) {
                             fun touch(what: () -> Unit): () -> Unit = { what(); ui.interactions++ }
-                            Doing(motion::back, motion::toggleFullscreen, touch(playing::toggle), touch(playing::previous), touch(playing::next), { playing.seekTo(it); ui.interactions++ }, { ui.sheet = it; ui.interactions++ })
+                            Doing(motion::back, motion::toggleFullscreen, touch(playing::toggle), touch(playing::previous), touch(playing::next), { playing.seekTo(it); ui.interactions++ }, { ui.sheet = it; ui.interactions++ }) { ui.sliding = it }
                         }
-                        Controls(s, at, haze, !motion.full, playing.hasPrevious, s.offer.subtitles.any { it.on }, doing)
+                        Controls(s, at, !motion.full, playing.hasPrevious, s.offer.subtitles.any { it.on }, doing)
                     }
                     // The way out when it won't play.
                     if (s.trouble != null && !motion.full) GlassButton(haze, Icons.Rounded.ExpandMore, "Minimise", motion::back, 40.dp)
                     val corner = Modifier.align(Alignment.BottomEnd).then(if (motion.full) Modifier.windowInsetsPadding(WindowInsets.safeDrawing) else Modifier)
-                        .padding(end = if (motion.full) 24.dp else 12.dp, bottom = if (motion.full) 112.dp else if (ui.controlsVisible) 54.dp else 12.dp)
-                    SkipButton(s.segment, motion.full, haze, playing::skip, playing::keep, corner)
+                        .padding(end = if (motion.full) 24.dp else 12.dp, bottom = if (motion.full) (if (ui.controlsVisible) 168.dp else 32.dp) else if (ui.controlsVisible) 92.dp else 12.dp)
+                    SkipButton(s.segment.takeIf { !ui.sliding }, motion.full, haze, playing::skip, playing::keep, corner)
                     val coming = s.next; val left = s.countdown
                     if (motion.full && coming != null && left != null) NextCard(coming, left, playing::next, playing::stay, corner.width(340.dp))
                     ui.feedback?.let { FeedbackBubble(it, haze, Modifier.align(Alignment.Center)) }

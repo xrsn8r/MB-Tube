@@ -43,6 +43,7 @@ import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.SettingsBackupRestore
+import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.SystemUpdateAlt
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -98,6 +99,7 @@ import app.materialbox.tube.data.YouTube
 import app.materialbox.tube.player.Glow
 import app.materialbox.tube.player.Picture
 import app.materialbox.tube.player.sizeName
+import app.materialbox.tube.sync.Waiting
 import app.materialbox.tube.update.Update
 import app.materialbox.tube.update.UpdateState
 import app.materialbox.tube.update.Updates
@@ -113,11 +115,11 @@ fun SettingsScreen(onBack: () -> Unit) {
     Settings(choices, container.prefs::change, cores, container.cores.canGoBack, update, onBack, container.cores::check, container.cores::goBack, {
         // A new process, which is what opens the new core.
         context.startActivity(Intent.makeRestartActivityTask(context.packageManager.getLaunchIntentForPackage(context.packageName)!!.component)); Runtime.getRuntime().exit(0)
-    }, { container.updates.check() }, container.updates::install, history.size, signedIn = container.accounts.me.collectAsStateWithLifecycle().value != null, backup = { BackupSettings() }) { container.history.change { emptyList() }; container.prefs.forgetPlaces(); container.shorts.forget() }
+    }, { container.updates.check() }, container.updates::install, history.size, signedIn = container.accounts.me.collectAsStateWithLifecycle().value != null, sync = { SyncSettings() }, syncLine = syncLine(container.sync.state.collectAsStateWithLifecycle().value), backup = { BackupSettings() }) { container.history.change { emptyList() }; container.prefs.forgetPlaces(); container.shorts.forget() }
 }
 
 @Composable
-internal fun Settings(choices: Choices, onChange: (Choices.() -> Choices) -> Unit, c: CoresState, canGoBack: Boolean, update: UpdateState, onBack: () -> Unit, onCheck: () -> Unit, onGoBack: () -> Unit, onRestart: () -> Unit, onCheckApp: () -> Unit, onInstall: (app.materialbox.tube.update.Update) -> Unit, watched: Int = 0, signedIn: Boolean = false, backup: @Composable () -> Unit = {}, onForget: () -> Unit = {}) { val scroll = rememberScrollState(); KeepLight(); GlassPage({ PageHead("Settings", onBack) }, scroll) { top -> Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(pagePadding(top))) {
+internal fun Settings(choices: Choices, onChange: (Choices.() -> Choices) -> Unit, c: CoresState, canGoBack: Boolean, update: UpdateState, onBack: () -> Unit, onCheck: () -> Unit, onGoBack: () -> Unit, onRestart: () -> Unit, onCheckApp: () -> Unit, onInstall: (app.materialbox.tube.update.Update) -> Unit, watched: Int = 0, signedIn: Boolean = false, sync: @Composable () -> Unit = {}, syncLine: String = "Off", backup: @Composable () -> Unit = {}, onForget: () -> Unit = {}) { val scroll = rememberScrollState(); KeepLight(); GlassPage({ PageHead("Settings", onBack) }, scroll) { top -> Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(pagePadding(top))) {
         Plainer(choices.titles || choices.pictures) { on -> onChange { copy(titles = on, pictures = on) } }
         Section("Watching", listOf(
             Group("Picture size", Icons.Rounded.HighQuality, "${sizeName(choices.quality)} on Wi-Fi, ${sizeName(choices.mobile)} on mobile data") {
@@ -170,6 +172,7 @@ internal fun Settings(choices: Choices, onChange: (Choices.() -> Choices) -> Uni
                 Quiet("Links from other apps can open here. Android asks you to allow that yourself: turn on \"Open supported links\" and add the addresses. If the YouTube app is installed, turn it off there first. Sharing a link to MB Tube always works.")
                 QuietButton("Open Android's settings", { runCatching { context.startActivity(Intent(android.provider.Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS, "package:${context.packageName}".toUri())) } })
             },
+            Group("Sync", Icons.Rounded.Sync, syncLine) { sync() },
             Group("Backup", Icons.Rounded.SettingsBackupRestore, "Move to another phone, or keep a copy") { backup() },
             Group("Updates", Icons.Rounded.SystemUpdateAlt, updateLine(update, c), alert = update is UpdateState.Available || update is UpdateState.NeedsPermission || c.next != null) {
                 Under("MB Tube ${BuildConfig.VERSION_NAME}")

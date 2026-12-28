@@ -1,10 +1,19 @@
 package app.materialbox.tube.data
 
-import kotlinx.serialization.Serializable
 import android.content.Context
 import androidx.core.content.edit
+import app.materialbox.tube.ui.Small
+import app.materialbox.tube.ui.lengthMs
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
 
 /** Light or dark. */
 enum class Look(val label: String) { SYSTEM("System"), LIGHT("Light"), DARK("Dark") }
@@ -55,7 +64,7 @@ class Prefs(context: Context) {
     private val _choices = MutableStateFlow(read())
     val choices: StateFlow<Choices> = _choices
 
-    fun change(how: Choices.() -> Choices) {
+    @Synchronized fun change(how: Choices.() -> Choices) {
         val c = _choices.value.how(); _choices.value = c
         kept.edit {
             putBoolean("autoplay", c.autoplay); putString("leaving", c.leaving.name); putInt("quality", c.quality); putBoolean("glow", c.glow)
@@ -63,6 +72,13 @@ class Prefs(context: Context) {
             putString("look", c.look.name); putBoolean("black", c.black); putBoolean("wifiOnly", c.wifiOnly)
             putInt("mobile", c.mobile); putString("notify", c.notify.name); putBoolean("titles", c.titles); putBoolean("pictures", c.pictures); putBoolean("dislikes", c.dislikes); putBoolean("shorts", c.shorts)
         }
+    }
+
+    /** What goes along to other devices. */
+    internal fun shared(): Map<String, JsonElement> = form.encodeToJsonElement(Choices.serializer(), _choices.value).jsonObject.filterKeys { it in SHARED }
+    /** One by one, so a value only a newer version knows doesn't stop the others. */
+    internal fun takeOver(new: Map<String, JsonElement>) = change {
+        new.filterKeys { it in SHARED }.entries.fold(this) { c, (key, v) -> runCatching { form.decodeFromJsonElement(Choices.serializer(), JsonObject(form.encodeToJsonElement(Choices.serializer(), c).jsonObject + (key to v))) }.getOrDefault(c) }
     }
 
     private fun read() = Choices().let { d ->
@@ -80,7 +96,7 @@ class Prefs(context: Context) {
     val watched: StateFlow<Map<String, Place>> = _watched
 
     /** The first seconds and the last ones don't count: such a video starts from the beginning. */
-    fun reached(id: String, atMs: Long, lengthMs: Long, now: Long = System.currentTimeMillis()) {
+    @Synchronized fun reached(id: String, atMs: Long, lengthMs: Long, now: Long = System.currentTimeMillis()) {
         if (lengthMs <= 0) return
         val all = _watched.value
         if (atMs < 10_000 || atMs > lengthMs - maxOf(lengthMs / 20, 5_000)) {
@@ -93,11 +109,14 @@ class Prefs(context: Context) {
         places.edit { old.forEach(::remove); putString(id, "${place.atMs} ${place.lengthMs} ${place.on}") }
     }
 
-    fun forgetPlaces() { _watched.value = emptyMap(); places.edit { clear() } }
+    @Synchronized fun forgetPlaces() { _watched.value = emptyMap(); places.edit { clear() } }
 
     /** From a backup. Of two for the same video the newer one counts. */
-    fun addPlaces(some: Map<String, Place>) {
-        val all = (_watched.value.entries + some.filterValues { it.lengthMs > 0 }.entries).sortedByDescending { it.value.on }.distinctBy { it.key }.take(KEPT).associate { it.key to it.value }
+    @Synchronized fun addPlaces(some: Map<String, Place>) = mergePlaces(some.filter { (id, p) -> p.on > (_watched.value[id]?.on ?: Long.MIN_VALUE) }, emptySet())
+
+    /** As another device left them. */
+    @Synchronized internal fun mergePlaces(new: Map<String, Place>, gone: Set<String>) {
+        val all = (_watched.value - gone + new.filterValues { it.lengthMs > 0 }).entries.sortedByDescending { it.value.on }.take(KEPT).associate { it.key to it.value }
         _watched.value = all; places.edit { clear(); all.forEach { (id, p) -> putString(id, "${p.atMs} ${p.lengthMs} ${p.on}") } }
     }
 
@@ -109,5 +128,9 @@ class Prefs(context: Context) {
         }
     }
 
-    internal companion object { const val KEPT = 400 }
+    internal companion object {
+        const val KEPT = 400
+        val SHARED = setOf("autoplay", "skipping", "parts", "subtitles", "history", "look", "black", "titles", "pictures", "dislikes", "shorts")
+        private val form = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+    }
 }

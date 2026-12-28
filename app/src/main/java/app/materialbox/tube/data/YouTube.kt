@@ -59,7 +59,7 @@ data class Chapter(val title: String, val startMs: Long, val image: String? = nu
 data class Segment(val startMs: Long, val endMs: Long, val kind: String)
 
 @Serializable
-data class Video(val id: String, val title: String? = null, val author: String? = null, val live: Boolean = false, val durationMs: Long = 0, val expiresAt: Long = 0, val play: Play, val subtitles: List<Subtitle> = emptyList()) {
+data class Video(val id: String, val title: String? = null, val author: String? = null, val live: Boolean = false, val durationMs: Long = 0, val expiresAt: Long = 0, val play: Play, val subtitles: List<Subtitle> = emptyList(), /** From cores since December 2026. */ val previews: Previews? = null) {
     /** "manifest" comes as text in [manifest]; "hls", "dash" and "file" are at [url]. */
     @Serializable data class Subtitle(val url: String, val name: String? = null, val language: String? = null, val mime: String? = null)
     /** With [sabr] it can also be had that way; for the kind "sabr" that's the only way, and [manifest] is about its tracks. */
@@ -70,6 +70,18 @@ data class Video(val id: String, val title: String? = null, val author: String? 
         @Serializable data class Client(val name: String, val version: String? = null, val osName: String? = null, val osVersion: String? = null, val userAgent: String? = null)
         /** [head] is how many bytes come before the video itself. */
         @Serializable data class Format(val itag: Int, val lmt: Long, val xtags: String? = null, val clen: Long, val mime: String, val head: Long) { val sound get() = mime.startsWith("audio") }
+    }
+}
+
+/** Little pictures of a whole video, many on each of the [sheets], row by row. */
+@Serializable
+data class Previews(val eachMs: Long, val width: Int, val height: Int, val rows: Int, val columns: Int, val sheets: List<String>) {
+    /** Which sheet has the picture for a moment, and where on it. */
+    class Spot(val sheet: String, val column: Int, val row: Int)
+    fun at(ms: Long): Spot? {
+        val each = rows * columns; if (eachMs <= 0 || each <= 0) return null
+        val n = ms.coerceAtLeast(0) / eachMs; val on = (n % each).toInt()
+        return Spot(sheets.getOrNull((n / each).toInt()) ?: return null, on % columns, on / columns)
     }
 }
 

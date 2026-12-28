@@ -12,7 +12,8 @@ YouTube for Android in the MaterialBox style.
 - **Lit by what you watch:** every page takes the colour of its first video, and the player that of the one playing.
 - **You:** carry on with the video you were in the middle of, with your playlists and the history by day.
 - **Your look:** follow the system, or stay light or dark, with a pure black background for OLED screens.
-- **Player:** swipe down for a small player, up for fullscreen, sideways to seek. Double tap jumps 10 seconds, holding plays at double speed, and the sides of a fullscreen video change brightness and volume.
+- **Player:** nothing covers the middle of the picture. Swipe down for a small player, up for fullscreen, sideways to seek. Double tap jumps 10 seconds, holding plays at double speed, and the sides of a fullscreen video change brightness and volume.
+- **The line:** cut into the video's chapters, with their names in fullscreen: tap one to go there. While you slide along it, little pictures of the video roll past and the large one is where you'll land.
 - **Channels:** a page for each with its banner, links and everything it made: videos, Shorts, live streams, playlists and posts, newest, most watched or oldest first, and a search of its own.
 - **Outside the app:** a small window or just the sound, with controls in the notification. The headphones button in the small window goes on with only the sound.
 - **Downloads:** save videos in the size you pick and watch them without a connection, subtitles included. They wait for Wi-Fi unless you say otherwise, can be paused, and the ones you've watched can be cleared at once.
@@ -22,6 +23,7 @@ YouTube for Android in the MaterialBox style.
 - **DeArrow and Return YouTube Dislike:** clearer titles and pictures, and about how many dislikes a video has. Each can be turned off.
 - **Speed:** remembered for each channel, so talks can play faster and everything else as usual.
 - **Backup:** settings, bells, speeds, watch history and channels in one file, for another phone. The YouTube sign-in is never in it.
+- **Sync:** the same watch history, places, followed channels, bells, speeds and settings on all your devices, through your own [MaterialBox server](https://github.com/xrsn8r/MaterialBox/tree/main/server) (1.19.0 or newer). Everything is locked on the phone first, so the server can't read it. Picture sizes and notifications stay per device, and the YouTube sign-in never leaves it. Clearing the history clears it on all of them.
 - **Also:** chapters, subtitles, other spoken languages, quality, a sleep timer, what's up next, and carrying on where you left off, also after the app was closed.
 
 ## The core updates by itself
@@ -38,7 +40,7 @@ An app update is still needed when the player itself has to change, or when Smar
 - `core/`: the package. `Entry.kt` is the only thing the app calls, with JSON in and out, so the two share no code.
 - `smarttube/`: SmartTube's own code, as submodules. Nothing in it is changed.
 - `smarttube-build/`: how it's built here.
-- `app/`: the app. `core/CoreStore.kt` decides which core to use, `player/Playing.kt` is the one player, and `player/PlayerHost.kt` shows it over the app.
+- `app/`: the app. `core/CoreStore.kt` decides which core to use, `player/Playing.kt` is the one player, `player/PlayerHost.kt` shows it over the app, and `sync/` keeps devices the same.
 
 Clone with `git clone --recurse-submodules`. How to release: [RELEASING.md](RELEASING.md).
 

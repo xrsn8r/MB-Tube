@@ -3,6 +3,7 @@ package app.materialbox.tube.core
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -45,7 +46,21 @@ class EntryTest {
         // A video with marked parts and chapters.
         println("segments " + ask("segments", "id" to "aircAruvnKk").toString().take(600))
         println("chapters " + ask("about", "id" to "aircAruvnKk").getJSONObject("ok").let { "${it.getJSONArray("chapters")} next ${it.opt("upNext")}" }.take(900))
-        println("video " + ask("video", "id" to "aqz-KE-bpKQ").toString().take(900))
+        val video = ask("video", "id" to "aqz-KE-bpKQ"); println("video " + video.toString().take(900)); println("previews " + video.optJSONObject("ok")?.opt("previews").toString().take(500))
+    }
+
+    @Test fun listsThePreviewSheets() {
+        fun board(each: Int) = object : com.liskovsoft.mediaserviceinterfaces.data.MediaItemStoryboard {
+            override fun getGroupDurationMS() = each * 25
+            override fun getGroupSize() = object : com.liskovsoft.mediaserviceinterfaces.data.MediaItemStoryboard.Size {
+                override fun getDurationEachMS() = each; override fun getStartNum() = 0; override fun getWidth() = 160; override fun getHeight() = 90; override fun getRowCount() = 5; override fun getColCount() = 5
+            }
+            override fun getGroupUrl(n: Int) = "M$n"
+        }
+        val p = entry.previews(board(2_000), 120_000)!!
+        assertEquals("""["M0","M1","M2"]""", p.getJSONArray("sheets").toString()); assertEquals(5, p.getInt("columns"))
+        assertEquals("Exactly two", 2, entry.previews(board(2_000), 100_000)!!.getJSONArray("sheets").length())
+        assertNull(entry.previews(board(0), 100_000)); assertNull(entry.previews(null, 100_000))
     }
 
     @Test fun accountCallsNeedAnAccount() {

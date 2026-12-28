@@ -42,3 +42,6 @@ fun byDay(items: List<Item>, daysAgo: (Item) -> Int?): List<Pair<Day?, List<Item
 
 /** Days since it was watched here, counted from midnight. */
 fun Item.seenDaysAgo(today: LocalDate = LocalDate.now(), zone: ZoneId = ZoneId.systemDefault()): Int? = seen?.let { ChronoUnit.DAYS.between(Instant.ofEpochMilli(it).atZone(zone).toLocalDate(), today).toInt() }
+
+/** A watch history in its order. Those from before the time was kept come last. */
+fun List<Item>.newestFirst(): List<Item> = sortedByDescending { it.seen ?: 0 }.take(300)

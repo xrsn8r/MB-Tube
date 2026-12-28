@@ -1,8 +1,11 @@
 package app.materialbox.tube.data
 
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.items
 import app.materialbox.tube.attempt
 import app.materialbox.tube.core.Core
 import app.materialbox.tube.core.CoreTrouble
+import app.materialbox.tube.ui.channels
 import java.io.BufferedInputStream
 import java.io.File
 import java.io.InputStream
@@ -10,11 +13,14 @@ import java.util.zip.ZipInputStream
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -80,7 +86,16 @@ class Subscriptions(folder: File, private val youtube: YouTube, private val scop
     private val pictured = HashSet<String>()
 
     /** Those followed on this phone, also while someone is signed in. */
-    val own: List<Channel> get() = here.channels.state.value
+    val own: StateFlow<List<Channel>> get() = here.channels.state
+    val unreadable get() = here.channels.unreadable
+
+    /** As another device left them. */
+    internal fun merge(new: List<Channel>, gone: kotlin.collections.Set<String>) {
+        val ids = new.mapTo(HashSet()) { it.id }; val had = own.value.associateBy { it.id }
+        here.channels.change { l -> (new.map { if (it.image == null) it.copy(image = had[it.id]?.image) else it } + l.filter { it.id !in ids && it.id !in gone }).sortedBy { it.title.lowercase() } }
+        here.news.change { n -> n.copy(videos = n.videos.filter { it.channel !in gone }) }
+        if (me.value == null && ids.any { it !in had }) scope.launch { refresh(manual = true) }
+    }
     fun has(id: String) = channels.state.value.any { it.id == id }
 
     fun toggle(channel: Channel) {

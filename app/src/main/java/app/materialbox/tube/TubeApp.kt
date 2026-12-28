@@ -1,6 +1,7 @@
 package app.materialbox.tube
 
 import android.app.Application
+import android.os.Build
 import androidx.compose.foundation.layout.add
 import androidx.compose.runtime.remember
 import app.materialbox.tube.core.Core
@@ -23,6 +24,12 @@ import app.materialbox.tube.data.YouTube
 import app.materialbox.tube.player.DownloadsService
 import app.materialbox.tube.player.Playing
 import app.materialbox.tube.player.streamsOf
+import app.materialbox.tube.sync.SyncedChannels
+import app.materialbox.tube.sync.SyncedHistory
+import app.materialbox.tube.sync.SyncedPerChannel
+import app.materialbox.tube.sync.SyncedPlaces
+import app.materialbox.tube.sync.SyncedSettings
+import app.materialbox.tube.sync.TubeSync
 import app.materialbox.tube.update.Updates
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
@@ -39,6 +46,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.MapSerializer
@@ -81,6 +89,9 @@ class AppContainer(private val app: Application) {
     internal val speeds = Kept(File(app.filesDir, "speeds.json"), MapSerializer(String.serializer(), Float.serializer()), emptyMap(), scope)
     init { playing.speeds = speeds; playing.remember(Kept(File(app.filesDir, "open.json"), ListSerializer(Item.serializer()), emptyList(), scope)) }
     val shorts = ShortsFeed(youtube, Kept(File(app.filesDir, "shorts.json"), ShortsMemory.serializer(), ShortsMemory(), scope), scope) { accounts.me.value != null }
+    /** Keeps this device the same as your others, through your own server. */
+    val sync = TubeSync(http, File(app.filesDir, "sync.json"), CoroutineScope(SupervisorJob() + Dispatchers.Default), "${Build.MODEL} \u00b7 MB Tube".take(40), listOf(SyncedHistory(history), SyncedPlaces(prefs), SyncedChannels(subscriptions), SyncedPerChannel(speeds, bells), SyncedSettings(prefs)))
+    init { scope.launch { sync.start(merge(history.state, prefs.watched, subscriptions.own, speeds.state, bells.state, prefs.choices), startOver = history.unreadable || subscriptions.unreadable || speeds.unreadable || bells.unreadable) } }
     /** Something opened or shared from another app, until the screen gets to it. */
     val link = MutableStateFlow<String?>(null)
     val updates = Updates(app, http, scope)

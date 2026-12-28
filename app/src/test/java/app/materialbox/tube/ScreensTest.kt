@@ -54,6 +54,11 @@ import app.materialbox.tube.data.Segment
 import app.materialbox.tube.player.Choice
 import app.materialbox.tube.player.Choices
 import app.materialbox.tube.player.Controls
+import app.materialbox.tube.player.pieces
+import app.materialbox.tube.data.Previews
+import app.materialbox.tube.data.Video
+import androidx.compose.ui.geometry.Offset
+import org.junit.Assert.assertFalse
 import app.materialbox.tube.player.Doing
 import app.materialbox.tube.player.MiniBar
 import app.materialbox.tube.player.Offer
@@ -271,8 +276,8 @@ class ScreensTest {
         val haze = rememberHazeState()
         Box(modifier) {
             Box(Modifier.fillMaxSize().hazeSource(haze).background(Brush.linearGradient(listOf(Color(0xFF1B4B6B), Color(0xFFD9835B), Color(0xFF2A1B3D)))))
-            Controls(s, 312_000, haze, compact, true, true, Doing({}, {}, {}, {}, {}, {}, {}))
-            SkipButton(Segment(0, 1, "sponsor"), !compact, haze, {}, {}, Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = if (compact) 54.dp else 112.dp))
+            Controls(s, 312_000, compact, true, true, Doing({}, {}, {}, {}, {}, {}, {}))
+            SkipButton(Segment(0, 1, "sponsor"), !compact, haze, {}, {}, Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = if (compact) 92.dp else 168.dp))
         }
     }
 
@@ -280,7 +285,7 @@ class ScreensTest {
         val sheets = ArrayList<app.materialbox.tube.player.Sheet>()
         show("watch") { Column { Player(state, true, Modifier.fillMaxWidth().aspectRatio(16f / 9)); WatchPage(state, emptyMap(), sheets::add, {}, {}, {}, following = false) } }
         rule.onAllNodesWithText("Saltwind Workshop")[0].assertIsDisplayed(); rule.onNodeWithText("Skip the sponsor").assertIsDisplayed()
-        rule.onNodeWithText("· Grinding the prisms").assertIsDisplayed(); rule.onNodeWithText("more").performClick(); rule.onNodeWithContentDescription("More").performClick(); assertEquals(listOf(app.materialbox.tube.player.Sheet.ABOUT, app.materialbox.tube.player.Sheet.MORE), sheets)
+        rule.onNodeWithText("\u00b7 Grinding the prisms").assertIsDisplayed(); rule.onNodeWithText("more").performClick(); rule.onNodeWithContentDescription("More").performClick(); assertEquals(listOf(app.materialbox.tube.player.Sheet.ABOUT, app.materialbox.tube.player.Sheet.MORE), sheets)
     }
 
     /** Waiting has to run the main thread too: that's where the comments arrive. */
@@ -293,6 +298,45 @@ class ScreensTest {
         rule.onNodeWithText("12 replies").performClick(); rule.waitUntil(5_000) { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); rule.onAllNodesWithText("Thank you!").fetchSemanticsNodes().isNotEmpty() }; shoot("comments-open")
         rule.onNodeWithText("How a lighthouse lens is made").assertIsDisplayed()
         rule.onNodeWithText("Comments").performClick(); rule.waitForIdle(); rule.onNodeWithText("Up next").assertIsDisplayed()
+    }
+
+    /** A sheet of 25 little pictures, all different, in a file. */
+    private fun sheet(n: Int): String {
+        val file = File(org.robolectric.RuntimeEnvironment.getApplication().cacheDir, "sheet$n.png"); val b = Bitmap.createBitmap(800, 450, Bitmap.Config.ARGB_8888); val c = android.graphics.Canvas(b)
+        val art = System.getenv("MB_ART")?.let { File(it).listFiles()?.filter { f -> f.extension == "jpg" }?.sortedBy { f -> f.name } }.orEmpty()
+        for (i in 0 until 25) {
+            val to = android.graphics.Rect(i % 5 * 160, i / 5 * 90, i % 5 * 160 + 160, i / 5 * 90 + 90)
+            val picture = art.getOrNull((n * 25 + i) % art.size.coerceAtLeast(1))?.let { android.graphics.BitmapFactory.decodeFile(it.path, android.graphics.BitmapFactory.Options().apply { inSampleSize = 4 }) }
+            if (picture != null) c.drawBitmap(picture, null, to, null) else c.drawRect(to, android.graphics.Paint().apply { color = android.graphics.Color.HSVToColor(floatArrayOf(i * 14f, 0.5f, 0.8f)) })
+        }
+        file.outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }; return file.toURI().toString()
+    }
+
+    private fun slides(name: String, compact: Boolean) {
+        val sought = ArrayList<Long>(); val sheets = ArrayList<app.materialbox.tube.player.Sheet>(); var sliding = false
+        val s = state.copy(video = Video("a1", play = Video.Play("file"), previews = Previews(10_000, 160, 90, 5, 5, (0..4).map(::sheet))))
+        rule.setContent { TubeTheme { Box(if (compact) Modifier.fillMaxWidth().aspectRatio(16f / 9) else Modifier.fillMaxSize()) {
+            coil3.compose.AsyncImage(System.getenv("MB_ART")?.let { File(it, "106.jpg") }, null, Modifier.fillMaxSize().background(Color(0xFF1B4B6B)), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+            Controls(s, 312_000, compact, true, true, Doing({}, {}, {}, {}, {}, sought::add, sheets::add) { sliding = it })
+        } } }
+        fun settle() = repeat(20) { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); rule.mainClock.advanceTimeBy(50); rule.waitForIdle(); Thread.sleep(20) }
+        settle(); shoot(name)
+        val line = rule.onNodeWithContentDescription("Position")
+        line.performTouchInput { down(Offset(width * 0.3f, height / 2f)); moveTo(Offset(width * 0.4f, height / 2f)); moveTo(Offset(width * 0.5f, height / 2f)) }
+        settle(); shoot("$name-sliding"); assertTrue(sliding); assertTrue("Only when it lets go", sought.isEmpty())
+        rule.onNodeWithText("9:12 \u00b7 Grinding the prisms").assertIsDisplayed()
+        line.performTouchInput { up() }; settle(); assertFalse(sliding); assertEquals(552_000f, sought.single().toFloat(), 2_000f)
+        rule.onNodeWithText("9:12 \u00b7 Grinding the prisms").assertDoesNotExist()
+        if (compact) return
+        // Another chapter's name goes there, the one that's playing shows them all.
+        rule.onNodeWithText("Up the tower").performClick(); assertEquals(800_000L, sought.last())
+        rule.onNodeWithText("Grinding the prisms").performClick(); assertEquals(listOf(app.materialbox.tube.player.Sheet.CHAPTERS), sheets)
+    }
+    @Test fun slidingShowsWhereItLands() = slides("line", true)
+    @Test @Config(qualifiers = "w891dp-h411dp-land-night-420dpi") fun slidingShowsWhereItLandsInFullscreen() = slides("full-line", false)
+    @Test fun aLineIsCutIntoItsChapters() {
+        assertEquals(listOf(0f..1f), pieces(emptyList(), 100)); assertEquals(listOf(0f..0.5f, 0.5f..1f), pieces(listOf(Chapter("a", 0), Chapter("b", 50)), 100))
+        assertEquals("One that starts later, twice and past the end", listOf(0f..0.2f, 0.2f..1f), pieces(listOf(Chapter("a", 20), Chapter("a", 20), Chapter("b", 130)), 100))
     }
 
     @Test @Config(qualifiers = "w891dp-h411dp-land-night-420dpi") fun fullscreen() { show("full") { Player(state, false, Modifier.fillMaxSize()) }; rule.onNodeWithContentDescription("Leave fullscreen").assertIsDisplayed() }

@@ -1,36 +1,57 @@
 package app.materialbox.tube
 
-import app.materialbox.tube.data.Prefs
-import app.materialbox.tube.data.restore
-import app.materialbox.tube.data.Item
+import android.provider.Settings
+import androidx.activity.compose.setContent
+import androidx.annotation.OptIn
+import androidx.compose.foundation.layout.add
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.swipeDown
-import androidx.compose.ui.test.swipeUp
-import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipeUp
 import app.materialbox.tube.core.Core
 import app.materialbox.tube.core.CoreInfo
+import app.materialbox.tube.data.About
 import app.materialbox.tube.data.Channel
+import app.materialbox.tube.data.Item
+import app.materialbox.tube.data.Look
+import app.materialbox.tube.data.Prefs
+import app.materialbox.tube.data.Save
+import app.materialbox.tube.data.Subscriptions
+import app.materialbox.tube.data.Video
+import app.materialbox.tube.data.YouTube
+import app.materialbox.tube.data.restore
+import app.materialbox.tube.player.Sleep
+import app.materialbox.tube.player.video
 import app.materialbox.tube.ui.AppRoot
+import app.materialbox.tube.ui.Home
 import app.materialbox.tube.ui.LocalAppContainer
+import app.materialbox.tube.ui.Search
+import app.materialbox.tube.ui.Subscribed
 import app.materialbox.tube.ui.TubeTheme
+import app.materialbox.tube.ui.You
 import java.util.function.BiFunction
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -150,6 +171,24 @@ class AppTest {
     }
 
     /** Without Shorts there's no tab for them, the tabs after it still work, and a link to one plays like any video. */
+    /** The whole way through Settings, with a server in this test. */
+    @Test fun syncsThroughAServer() {
+        val server = FakeSync(); val http = okhttp3.OkHttpClient()
+        fun post(path: String, body: String, token: String = "") = http.newCall(okhttp3.Request.Builder().url(server.url + path).header("Authorization", "Bearer $token").method("POST", okhttp3.RequestBody.create(null, body)).build()).execute().use { it.body.string() }
+        try {
+            rule.runOnUiThread { container.history.change { listOf(Item("kept", title = "Video kept", seen = 5)) } }
+            rule.setContent { CompositionLocalProvider(LocalAppContainer provides container) { TubeTheme { AppRoot() } } }; waitFor("You")
+            rule.onNodeWithContentDescription("You").performClick(); waitFor("Settings"); rule.onNodeWithContentDescription("Settings").performClick(); wait("Sync")
+            rule.onNodeWithText("Sync").performScrollTo().performClick(); wait("Get a code"); shoot("sync-out")
+            rule.onNodeWithText("Your server's address").performTextInput(server.url); rule.onNodeWithText("Get a code").performScrollTo().performClick(); wait("Open the page"); shoot("sync-code")
+            val code = server.waitingCode(); val token = Regex("\"token\":\"([^\"]+)").find(post("/api/recovery", """{"code":"${FakeSync.CODE}"}"""))!!.groupValues[1]; post("/api/pair/approve", """{"code":"$code"}""", token)
+            rule.waitUntil(15_000) { container.sync.state.value.signedIn }; rule.waitForIdle(); shoot("sync-profiles")
+            if (container.sync.state.value.profile == null) { val name = kotlinx.coroutines.runBlocking { container.sync.profiles() }.first { !it.locked }.name; wait(name); rule.onNodeWithText(name).performScrollTo().performClick() }
+            wait("Sync now"); rule.waitUntil(10_000) { container.sync.state.value.last > 0 }; wait("Synced just now"); shoot("sync-in"); assertFalse("Video kept" in server.seenText)
+            rule.onNodeWithText("Add a device").performScrollTo().performClick(); wait("The other one shows a code"); shoot("sync-add")
+        } finally { kotlinx.coroutines.runBlocking { container.sync.signOut() }; server.close() }
+    }
+
     @Test fun withoutShorts() {
         container.prefs.change { copy(shorts = false) }
         rule.setContent { CompositionLocalProvider(LocalAppContainer provides container) { TubeTheme { AppRoot() } } }
@@ -170,11 +209,11 @@ class AppTest {
         // Another phone, with a few things of its own.
         c.prefs.forgetPlaces(); c.prefs.change { app.materialbox.tube.data.Choices(titles = false, pictures = false, dislikes = false) }; c.speeds.change { mapOf(other to 2f) }; c.bells.change { app.materialbox.tube.data.Bells(on = setOf(other)) }
         c.history.change { listOf(v("three"), v("two")) }; c.prefs.addPlaces(mapOf("one" to Prefs.Place(90_000, 600_000, 9))); c.shorts.forget(); rule.runOnUiThread { c.subscriptions.toggle(Channel(id, "Ivy Lane")) }
-        assertTrue(c.subscriptions.own.isEmpty())
+        assertTrue(c.subscriptions.own.value.isEmpty())
         rule.runOnUiThread { c.restore(app.materialbox.tube.data.Backup.read(text)) }
         c.prefs.choices.value.let { assertEquals(1440, it.quality); assertTrue(it.black); assertEquals(false, it.shorts); assertEquals("Android is asked first", app.materialbox.tube.data.Notify.OFF, it.notify) }
         assertEquals(mapOf(other to 2f, id to 1.5f), c.speeds.state.value); assertEquals(setOf(other, id), c.bells.state.value.on); assertEquals(listOf("three", "two", "one"), c.history.state.value.map { it.video })
-        assertEquals("The newer place", 90_000L, c.prefs.watched.value["one"]!!.atMs); assertEquals(listOf(id), c.subscriptions.own.map { it.id }); assertEquals(listOf("s1"), c.shorts.taste)
+        assertEquals("The newer place", 90_000L, c.prefs.watched.value["one"]!!.atMs); assertEquals(listOf(id), c.subscriptions.own.value.map { it.id }); assertEquals(listOf("s1"), c.shorts.taste)
         fun says(t: String) = runCatching { app.materialbox.tube.data.Backup.read(t) }.exceptionOrNull()?.message
         assertEquals("That isn't a backup of MB Tube", says("{}")); assertEquals("That isn't a backup of MB Tube", says("hello")); assertTrue(says("""{"mbTube":2}""")!!.contains("newer"))
     }

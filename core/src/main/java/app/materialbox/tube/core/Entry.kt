@@ -9,6 +9,7 @@ import com.liskovsoft.youtubeapi.service.data
 import com.liskovsoft.mediaserviceinterfaces.data.MediaGroup
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItem
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItemFormatInfo
+import com.liskovsoft.mediaserviceinterfaces.data.MediaItemStoryboard
 import com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment
 import com.liskovsoft.sharedutils.prefs.GlobalPreferences
 import com.liskovsoft.youtubeapi.service.YouTubeServiceManager
@@ -144,12 +145,23 @@ class Entry(app: Context, pack: String) : BiFunction<String, String, String> {
             val answer = JSONObject().put("id", id).put("title", info.title).put("author", info.author).put("channelId", info.channelId).put("description", info.description)
                 .put("live", info.isLive).put("durationMs", info.mediaDurationMs).put("expiresAt", info.streamsExpireTimeMs).put("client", info.clientInfo?.clientName).put("play", play)
                 .put("subtitles", JSONArray(info.subtitles.orEmpty().mapNotNull { s -> s?.baseUrl?.let { JSONObject().put("url", it).put("name", s.name).put("language", s.languageCode).put("mime", s.mimeType) } }))
+            // They're for a finger on the line, so a video without them plays all the same.
+            if (!info.isLive) try { answer.put("previews", previews(info.createStoryboard(), info.mediaDurationMs)) } catch (_: RuntimeException) { }
             if (play.getString("kind") != "file") return answer
             if (small == null) small = answer
             if (System.currentTimeMillis() > until) break
             youtube.switchNextClientNow()
         }
         return small ?: throw Trouble(if (info?.containsSabrFormats() == true) "sabr" else "unplayable", info?.playabilityReason?.ifBlank { null } ?: "YouTube didn't give anything to play")
+    }
+
+    /** Little pictures of the whole video, many on each sheet, or null when YouTube made none. */
+    internal fun previews(board: MediaItemStoryboard?, lengthMs: Long): JSONObject? {
+        // Its size has to be asked for first.
+        val size = board?.groupSize ?: return null; val sheet = size.durationEachMS.toLong() * size.rowCount * size.colCount
+        if (sheet <= 0 || lengthMs <= 0) return null
+        return JSONObject().put("eachMs", size.durationEachMS).put("width", size.width).put("height", size.height).put("rows", size.rowCount).put("columns", size.colCount)
+            .put("sheets", JSONArray((0..((lengthMs - 1) / sheet).toInt().coerceAtMost(2_000)).map(board::getGroupUrl)))
     }
 
     private fun MediaItemFormatInfo.play(): JSONObject? {

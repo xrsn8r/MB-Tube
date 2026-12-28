@@ -30,6 +30,8 @@ internal class PlayerUi {
     var controlsVisible by mutableStateOf(true)
     /** Playing at double speed for as long as a finger is held down. */
     var fast by mutableStateOf(false)
+    /** A finger is on the line. */
+    var sliding by mutableStateOf(false)
     /** Counts touches on the controls; each one restarts the auto-hide timer. */
     var interactions by mutableIntStateOf(0)
     var sheet by mutableStateOf<Sheet?>(null)

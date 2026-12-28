@@ -1,18 +1,13 @@
 package app.materialbox.tube.player
 
-import androidx.compose.ui.semantics.customActions
-import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -26,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -47,6 +43,7 @@ import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -56,44 +53,37 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.setProgress
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
-import app.materialbox.tube.data.Chapter
 import app.materialbox.tube.data.Item
 import app.materialbox.tube.data.Part
 import app.materialbox.tube.data.Segment
-import app.materialbox.tube.ui.LocalDarkTheme
 import app.materialbox.tube.ui.LocalPageLight
 import app.materialbox.tube.ui.MainButton
 import app.materialbox.tube.ui.QuietButton
@@ -123,93 +113,85 @@ internal fun GlassButton(haze: HazeState, icon: ImageVector, label: String, onCl
     }
 
 /** What the controls do. */
-internal class Doing(val back: () -> Unit, val fullscreen: () -> Unit, val toggle: () -> Unit, val previous: () -> Unit, val next: () -> Unit, val seek: (Long) -> Unit, val open: (Sheet) -> Unit)
+internal class Doing(val back: () -> Unit, val fullscreen: () -> Unit, val toggle: () -> Unit, val previous: () -> Unit, val next: () -> Unit, val seek: (Long) -> Unit, val open: (Sheet) -> Unit, /** A finger is on the line, or no longer. */ val sliding: (Boolean) -> Unit = {})
 
+/** A plain icon on the picture. */
 @Composable
-internal fun Controls(s: PlayState, at: Long, haze: HazeState, /** The smaller player above the page. */ compact: Boolean, hasPrevious: Boolean, subtitlesOn: Boolean, on: Doing) {
+private fun PictureButton(icon: ImageVector, label: String, onClick: () -> Unit, size: Dp, tint: Color = Color.White, enabled: Boolean = true) =
+    IconButton(onClick, Modifier.size(size), enabled) { Icon(icon, label, Modifier.size(if (size < 46.dp) 22.dp else 26.dp), tint.copy(alpha = if (enabled) 1f else 0.4f)) }
+
+/**
+ * Everything sits at the edges, so nothing covers the middle of the picture: play, what it is and how far it is go together at the bottom.
+ * With a finger on the line the rest makes way for pictures of where it will land.
+ */
+@Composable
+internal fun Controls(s: PlayState, at: Long, /** The smaller player above the page. */ compact: Boolean, hasPrevious: Boolean, subtitlesOn: Boolean, on: Doing) {
     // The same margin left and right (the larger of the two), so the controls stay centred over the picture beside a camera.
     val density = LocalDensity.current; val direction = LocalLayoutDirection.current; val safe = WindowInsets.safeDrawing
     val side = with(density) { maxOf(safe.getLeft(density, direction), safe.getRight(density, direction)).toDp() }
+    var slid by remember { mutableStateOf<Float?>(null) }; val sliding = slid != null
+    DisposableEffect(sliding) { on.sliding(sliding); onDispose { on.sliding(false) } }
+    val part = slid ?: if (s.lengthMs > 0) (at.toFloat() / s.lengthMs).coerceIn(0f, 1f) else 0f; val shown = if (sliding) (part * s.lengthMs).toLong() else at
+    val rest by animateFloatAsState(if (sliding) 0f else 1f, label = "rest"); val quiet = Modifier.graphicsLayer { alpha = rest }
+    val chapters = s.about?.chapters.orEmpty(); val here = chapterAt(chapters, shown)
+    val clocks = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"); val button = if (compact) 42.dp else 48.dp
     Box(
         // Shades only the edges: the picture stays clear in the middle.
-        Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.55f), 0.28f to Color.Transparent, 0.62f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.6f)))
+        Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.5f), 0.28f to Color.Transparent, 0.45f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.82f)))
             .then(if (compact) Modifier else Modifier.windowInsetsPadding(safe.only(WindowInsetsSides.Vertical)).padding(horizontal = side)),
     ) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = if (compact) 8.dp else 16.dp, vertical = if (compact) 6.dp else 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-            GlassButton(haze, if (compact) Icons.Rounded.ExpandMore else Icons.AutoMirrored.Rounded.ArrowBack, if (compact) "Minimise" else "Leave fullscreen", on.back, if (compact) 40.dp else 48.dp)
-            // Above the page the title is right below.
-            if (compact) Spacer(Modifier.weight(1f)) else Column(Modifier.weight(1f)) {
-                Text(s.name(), color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                (s.about?.author ?: s.video?.author)?.let { Text(it, color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.bodySmall, maxLines = 1) }
+        Row(quiet.fillMaxWidth().padding(horizontal = if (compact) 6.dp else 16.dp, vertical = if (compact) 4.dp else 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            PictureButton(if (compact) Icons.Rounded.ExpandMore else Icons.AutoMirrored.Rounded.ArrowBack, if (compact) "Minimise" else "Leave fullscreen", on.back, button)
+            Spacer(Modifier.weight(1f))
+            if (s.offer.audio.size > 1) PictureButton(Icons.Rounded.RecordVoiceOver, "Spoken language", { on.open(Sheet.AUDIO) }, button)
+            if (s.offer.subtitles.isNotEmpty()) PictureButton(Icons.Rounded.ClosedCaption, if (subtitlesOn) "Subtitles, on" else "Subtitles", { on.open(Sheet.SUBTITLES) }, button, if (subtitlesOn) colourOnPicture() else Color.White)
+            // Above the page it's in the menu below, unless it was changed.
+            if (s.speed != 1f) Box(Modifier.clip(CircleShape).clickable(onClickLabel = "Speed", role = Role.Button) { on.open(Sheet.SPEED) }.height(button).padding(horizontal = 10.dp).semantics { contentDescription = "Speed, ${speedName(s.speed)}" }, Alignment.Center) { Text(speedName(s.speed), color = colourOnPicture(), style = MaterialTheme.typography.labelLarge) }
+            else if (!compact) PictureButton(Icons.Rounded.Speed, "Speed", { on.open(Sheet.SPEED) }, button)
+            if (s.offer.sizes.isNotEmpty()) PictureButton(Icons.Rounded.Tune, "Quality, " + ((s.offer.showing ?: s.size)?.let(::sizeName) ?: "Auto"), { on.open(Sheet.QUALITY) }, button)
+        }
+
+        Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = if (compact) 12.dp else 28.dp, end = if (compact) 6.dp else 20.dp, bottom = if (compact) 4.dp else 10.dp), Arrangement.spacedBy(if (compact) 12.dp else 20.dp), Alignment.CenterVertically) {
+            Box(quiet.size(if (compact) 48.dp else 68.dp).clip(CircleShape).background(Color.White).clickable(role = Role.Button, onClick = on.toggle), Alignment.Center) {
+                AnimatedContent(s.playing, label = "play") { Icon(if (it) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (it) "Pause" else "Play", Modifier.size(if (compact) 28.dp else 40.dp), Color.Black) }
             }
-            Row(Modifier.height(if (compact) 40.dp else 48.dp).glass(haze, CircleShape).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                val size = Modifier.size(if (compact) 36.dp else 44.dp); val icon = Modifier.size(if (compact) 20.dp else 24.dp)
-                if (s.offer.audio.size > 1) IconButton({ on.open(Sheet.AUDIO) }, size) { Icon(Icons.Rounded.RecordVoiceOver, "Spoken language", icon, Color.White) }
-                if (s.offer.subtitles.isNotEmpty()) IconButton({ on.open(Sheet.SUBTITLES) }, size) { Icon(Icons.Rounded.ClosedCaption, if (subtitlesOn) "Subtitles, on" else "Subtitles", icon, if (subtitlesOn) (if (LocalDarkTheme.current) glowColour() else MaterialTheme.colorScheme.inversePrimary) else Color.White) }
-                if (s.speed != 1f) PillText(speedName(s.speed), "Speed") { on.open(Sheet.SPEED) } else IconButton({ on.open(Sheet.SPEED) }, size) { Icon(Icons.Rounded.Speed, "Speed", icon, Color.White) }
-                if (s.offer.sizes.isNotEmpty()) PillText((s.offer.showing ?: s.size)?.let(::sizeName) ?: "Auto", "Quality") { on.open(Sheet.QUALITY) }
-            }
-        }
-
-        if (!s.loading) Row(Modifier.align(Alignment.Center), Arrangement.spacedBy(if (compact) 24.dp else 36.dp), Alignment.CenterVertically) {
-            GlassButton(haze, Icons.Rounded.SkipPrevious, "Previous", on.previous, if (compact) 40.dp else 60.dp, if (compact) 22.dp else 32.dp, hasPrevious || at > 5_000)
-            GlassButton(haze, if (s.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (s.playing) "Pause" else "Play", on.toggle, if (compact) 56.dp else 84.dp, if (compact) 30.dp else 44.dp)
-            GlassButton(haze, Icons.Rounded.SkipNext, "Next", on.next, if (compact) 40.dp else 60.dp, if (compact) 22.dp else 32.dp, s.next != null)
-        }
-
-        Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = if (compact) 12.dp else 24.dp, vertical = if (compact) 2.dp else 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            if (s.lengthMs > 0) SeekBar(s, at, haze, on.seek, { on.open(Sheet.CHAPTERS) }, Modifier.weight(1f))
-            else { Spacer(Modifier.weight(1f)); if (s.live) Text("Live", Modifier.glass(haze, CircleShape).padding(horizontal = 12.dp, vertical = 4.dp), Color.White, style = MaterialTheme.typography.labelLarge) }
-            IconButton(on.fullscreen) { Icon(if (compact) Icons.Rounded.Fullscreen else Icons.Rounded.FullscreenExit, if (compact) "Fullscreen" else "Exit fullscreen", tint = Color.White) }
-        }
-    }
-}
-
-@Composable
-private fun PillText(text: String, label: String, onClick: () -> Unit) =
-    Box(Modifier.clip(CircleShape).clickable(onClickLabel = label, role = Role.Button, onClick = onClick).height(36.dp).padding(horizontal = 10.dp).semantics { contentDescription = "$label, $text" }, Alignment.Center) { Text(text, color = Color.White, style = MaterialTheme.typography.labelLarge) }
-
-internal fun chapterAt(chapters: List<Chapter>, at: Long) = chapters.lastOrNull { it.startMs <= at }
-
-/** A thick glass bar with a solid fill that grows under the finger. Chapters are cut into it, and marked parts are coloured. */
-@Composable
-private fun SeekBar(s: PlayState, at: Long, haze: HazeState, onSeek: (Long) -> Unit, onChapters: () -> Unit, modifier: Modifier) {
-    val length = s.lengthMs; val chapters = s.about?.chapters.orEmpty()
-    var drag by remember { mutableFloatStateOf(-1f) }
-    val dragging = drag >= 0; val seek by rememberUpdatedState(onSeek)
-    val part = if (dragging) drag else (at.toFloat() / length).coerceIn(0f, 1f); val shown = (part * length).toLong()
-    val height by animateDpAsState(if (dragging) 16.dp else 10.dp, label = "bar")
-    val mark = MaterialTheme.colorScheme.tertiary
-    Column(modifier) {
-        Box(
-            Modifier.fillMaxWidth().height(36.dp)
-                .semantics { contentDescription = "Position"; stateDescription = "${clock(shown)} of ${clock(length)}"; progressBarRangeInfo = ProgressBarRangeInfo(part, 0f..1f); setProgress { seek((it.coerceIn(0f, 1f) * length).toLong()); true } }
-                .pointerInput(length) {
-                    awaitEachGesture {
-                        val down = awaitFirstDown(); down.consume()
-                        fun to(x: Float) { drag = (x / size.width).coerceIn(0f, 1f) }
-                        to(down.position.x)
-                        val whole = horizontalDrag(down.id) { to(it.position.x); it.consume() }
-                        if (whole) seek((drag * length).toLong())
-                        drag = -1f
+            Column(Modifier.weight(1f)) {
+                Row(quiet, verticalAlignment = Alignment.CenterVertically) {
+                    if (compact) {
+                        val time = if (s.lengthMs > 0) "${clock(shown)} / ${clock(s.lengthMs)}" else if (s.live) "Live" else ""
+                        Text(time, color = Color.White, style = clocks, maxLines = 1)
+                        Box(Modifier.weight(1f)) {
+                            if (here != null) Text("\u00b7 ${here.title}", Modifier.clip(CircleShape).clickable(onClickLabel = "Chapters") { on.open(Sheet.CHAPTERS) }.padding(horizontal = 6.dp, vertical = 8.dp), Color.White.copy(alpha = 0.7f), style = clocks, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    } else {
+                        Column(Modifier.weight(1f)) {
+                            Text(s.name(), color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            (s.about?.author ?: s.video?.author)?.let { Text(it, color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                        }
+                        Spacer(Modifier.width(16.dp))
+                        PictureButton(Icons.Rounded.SkipPrevious, "Previous", on.previous, button, enabled = hasPrevious || at > 5_000)
+                        PictureButton(Icons.Rounded.SkipNext, "Next", on.next, button, enabled = s.next != null)
                     }
-                },
-            Alignment.Center,
-        ) {
-            Box(Modifier.fillMaxWidth().height(height).glass(haze, CircleShape).drawBehind {
-                drawRect(Color.White.copy(alpha = if (dragging) 1f else 0.92f), size = Size(size.width * part, size.height))
-                s.segments.forEach { g -> val x = size.width * g.startMs / length; drawRect(mark, Offset(x, 0f), Size((size.width * g.endMs / length - x).coerceAtLeast(2.dp.toPx()), size.height)) }
-                chapters.forEach { if (it.startMs in 1 until length) drawRect(Color.Black.copy(alpha = 0.75f), Offset(size.width * it.startMs / length - 1.dp.toPx(), 0f), Size(2.dp.toPx(), size.height)) }
-            })
-        }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-            val style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"); val quiet = Color.White.copy(alpha = 0.85f)
-            Text(clock(shown), color = quiet, style = style)
-            val here = chapterAt(chapters, shown)
-            Box(Modifier.weight(1f).padding(horizontal = 6.dp)) {
-                if (here != null) Text("· ${here.title}", Modifier.clip(CircleShape).clickable(onClickLabel = "Chapters", onClick = onChapters).padding(horizontal = 4.dp), quiet, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    PictureButton(if (compact) Icons.Rounded.Fullscreen else Icons.Rounded.FullscreenExit, if (compact) "Fullscreen" else "Exit fullscreen", on.fullscreen, button)
+                }
+                if (s.lengthMs > 0) Row(Modifier.padding(end = 8.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+                    if (!compact) Text(clock(shown), color = Color.White, style = clocks)
+                    Column(Modifier.weight(1f)) { SeekLine(s, part, sliding, { slid = it }, on.seek, Modifier.fillMaxWidth()) }
+                    if (!compact) Text(clock(s.lengthMs), color = Color.White.copy(alpha = 0.75f), style = clocks)
+                } else if (s.live && !compact) Text("Live", Modifier.padding(vertical = 8.dp), colourOnPicture(), style = clocks)
+                if (!compact && s.lengthMs > 0 && chapters.isNotEmpty()) {
+                    // As wide as the line, which has the times beside it.
+                    val beside = with(density) { rememberTextMeasurer().let { m -> { t: String -> m.measure(t, clocks).size.width.toDp() + 14.dp } } }
+                    ChapterNames(chapters, s.lengthMs, here, on.seek, { on.open(Sheet.CHAPTERS) }, quiet.fillMaxWidth().padding(start = beside(clock(shown)), end = beside(clock(s.lengthMs)) + 8.dp).offset(y = (-6).dp))
+                }
             }
-            Text(clock(length), color = quiet, style = style)
+        }
+
+        AnimatedVisibility(sliding, Modifier.align(Alignment.BottomCenter).padding(bottom = if (compact) 46.dp else if (chapters.isEmpty()) 62.dp else 84.dp), fadeIn(), fadeOut()) {
+            // Keeps the last place while it fades out.
+            var last by remember { mutableLongStateOf(shown) }; if (sliding) SideEffect { last = shown }
+            val to = if (sliding) shown else last
+            PreviewStrip(s.video?.previews, to, s.lengthMs, chapterAt(chapters, to)?.title, !compact, Modifier.fillMaxWidth())
         }
     }
 }

@@ -21,6 +21,12 @@ The same as MaterialBox 2: Material 3 Expressive, calm, dark first, a little haz
 - `Pick` for one of a few, `Toggle` for on and off.
 - Touch targets are at least 40 high, and icons without words say what they do.
 
+## The player's controls (`player/PlayerControls.kt`, `player/SeekLine.kt`)
+- Nothing sits over the middle of the picture. A white round play button, what's playing and the line go together at the bottom; plain white icons at the top.
+- White is for what you press, the video's own colour for how far it is.
+- The line is cut into chapters and the one that's playing is thicker. Names go under their piece in fullscreen, and stay away where they don't fit. Above the page only the current one is named.
+- With a finger on the line everything else fades, and pictures of the video roll past above it. The large one, outlined in white, is where it lands. Without pictures there's still the time and the chapter.
+
 ## Glass
 - Haze blurs on Android 16 and later, and not in battery saver. Then the same things are plain, tinted surfaces.
 - It can't see a `SurfaceView`, so the player's picture is a `TextureView` where glass is over it.
