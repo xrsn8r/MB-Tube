@@ -65,7 +65,7 @@ internal class Open(val video: (Item) -> Unit = {}, val channel: (Channel) -> Un
 
 /** Everything on a tab: videos one below the other, Shorts three in a row, playlists, posts, and shelves to swipe through. */
 internal fun LazyListScope.profilePage(page: ProfilePage, watched: Map<String, Prefs.Place>, open: Open) {
-    val (shorts, rest) = page.items.partition { it.short }
+    val (shorts, rest) = page.items.distinctBy { it.id }.partition { it.short }
     val big = rest.firstOrNull { it.video != null }
     rest.forEach { i ->
         when {

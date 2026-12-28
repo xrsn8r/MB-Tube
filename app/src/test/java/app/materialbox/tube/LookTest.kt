@@ -133,6 +133,14 @@ class LookTest {
     /** It was once made after the text styles, which then had none. */
     @Test fun everyTextIsInOurFont() = AppTypography.run { listOf(displayLarge, headlineLarge, titleLarge, titleSmall, bodyLarge, bodySmall, labelLarge, labelSmall) }.forEach { assertEquals(AppFont, it.fontFamily); assertTrue(it.fontFamily != null) }
 
+    /** A video watched on another device, which has no time, above one watched here today. It closed the app. */
+    @Test fun aHistoryHasEachDayOnce() {
+        val now = System.currentTimeMillis(); fun v(id: String, seen: Long?) = Item(id, title = id, seen = seen)
+        val mixed = listOf(v("elsewhere", null), v("here", now), v("between", null), v("old", now - 3 * 86_400_000L))
+        assertEquals(listOf(Day.TODAY to 3, Day.WEEK to 1), app.materialbox.tube.ui.daysOf(mixed).map { it.first to it.second.size })
+        assertEquals(listOf<Day?>(null), app.materialbox.tube.ui.daysOf(mixed.take(1)).map { it.first })
+    }
+
     @Test fun splitsByDay() {
         val now = System.currentTimeMillis(); fun v(about: String?) = Item(about, title = "", about = about)
         assertEquals(listOf(0, 1, 9, 14, 60, null), listOf("A • 3 hours ago", "1 day ago", "A • 9d ago", "2 weeks ago", "2 months ago", null).map { v(it).daysAgo(now) })

@@ -132,8 +132,11 @@ fun YouScreen(onVideo: (Item) -> Unit, onList: (title: String, id: String?) -> U
 /** YouTube doesn't say when something was watched, but this phone knows it of what was watched here. */
 internal fun List<Item>.knownFrom(here: List<Item>): List<Item> { val times = here.associate { it.video to it.seen }; return map { it.copy(seen = times[it.video]) } }
 
-/** What's been watched, split by day. What's from before days were kept is earlier. */
-internal fun daysOf(history: List<Item>) = byDay(history) { it.seenDaysAgo() }.let { d -> if (d.size == 1 && d[0].first == null) d else d.map { (day, those) -> (day ?: Day.TODAY) to those } }
+/** What's been watched, split by day, each only once. Those on top that don't say when were watched elsewhere, after the ones here: today. */
+internal fun daysOf(history: List<Item>): List<Pair<Day?, List<Item>>> {
+    val days = byDay(history) { it.seenDaysAgo() }
+    return if (days.size < 2) days else days.groupBy({ it.first ?: Day.TODAY }, { it.second }).map { (day, those) -> day to those.flatten() }
+}
 
 /** What to carry on with first, then the playlists and the history. */
 @Composable

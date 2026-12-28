@@ -16,6 +16,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -123,6 +124,13 @@ class AppTest {
         rule.setContent { CompositionLocalProvider(LocalAppContainer provides container) { TubeTheme { AppRoot() } } }
         wait("Building a small boat"); rule.onNodeWithContentDescription("Close player").assertExists(); assertTrue(container.playing.waiting); shoot("waiting")
         rule.onNodeWithContentDescription("Close player").performClick(); rule.waitUntilDoesNotExist(hasText("Building a small boat"), 5_000)
+    }
+
+    /** Watched on another device and then, further down, here today. */
+    @Test fun aHistoryFromTwoDevicesOpens() {
+        val mixed = listOf(Item("elsewhere", title = "Watched on the TV"), Item("here", title = "Watched here", seen = System.currentTimeMillis()))
+        rule.setContent { CompositionLocalProvider(LocalAppContainer provides container) { TubeTheme { app.materialbox.tube.ui.History(app.materialbox.tube.ui.StreamState(mixed), emptyMap(), {}, {}, {}, {}) } } }
+        wait("Watched on the TV"); wait("Watched here"); rule.onAllNodesWithText("Today").fetchSemanticsNodes().let { assertEquals(1, it.size) }
     }
 
     /** Never far enough to have a place, and without a picture or a maker. */

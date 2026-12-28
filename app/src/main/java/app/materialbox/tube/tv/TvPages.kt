@@ -323,7 +323,7 @@ internal fun TvChannel(channel: Channel, go: TvGo) {
                 itemsIndexed(p.tabs) { i, t -> if (t.title !in setOf("Posts", "Community")) TvButton(t.title, on = i == s.tab, modifier = if (i == s.tab) Modifier.focusRequester(open) else Modifier) { model.tab(i) } }
             }
         }
-        items(now.page.shelves.filter { it.items.any { v -> v.video != null || v.page != null } }, { "shelf|${it.title}|${it.items.first().id}" }) { shelf ->
+        items(now.page.shelves.filter { it.items.any { v -> v.video != null || v.page != null } }.distinctBy { it.title to it.items.first().id }, { "shelf|${it.title}|${it.items.first().id}" }) { shelf ->
             TvRow(shelf.title ?: "Videos", shelf.items.filter { it.video != null || it.page != null }.distinctBy { it.id }, { it.id }) { v -> if (v.video != null) TvVideoCard(v, v.part(watched), Modifier.width(CardWidth), onFocus = { lit(v) }) { go.video(v) } else TvListCard(v, Modifier.width(CardWidth)) { open(v) } }
         }
         tvGrid("tab ${s.tab}", now.page.items.filter { it.video != null || it.page != null }, watched, lit, go.video, ::open)

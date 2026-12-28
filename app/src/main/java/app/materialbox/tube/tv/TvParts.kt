@@ -177,13 +177,14 @@ internal fun TvListCard(l: Item, modifier: Modifier = Modifier, onClick: () -> U
 /** A row that remembers which of its cards had focus. */
 @Composable
 internal fun <T> TvRow(title: String, items: List<T>, key: (T) -> Any, modifier: Modifier = Modifier, onRowFocus: () -> Unit = {}, onNearEnd: () -> Unit = {}, card: @Composable (T) -> Unit) {
-    val place = LocalTvPlace.current; val list = rememberLazyListState(); val near by rememberUpdatedState(onNearEnd)
+    val place = LocalTvPlace.current; val list = rememberLazyListState(); val near by rememberUpdatedState(onNearEnd); val once = remember(items) { items.distinctBy(key) }
     LaunchedEffect(list, items.size) { snapshotFlow { (list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= items.size - 4 }.collect { if (it && list.firstVisibleItemIndex > 0) near() } }
     Column(modifier.onFocusChanged { if (it.hasFocus) onRowFocus() }) {
         Text(title, Modifier.padding(start = TvSide, bottom = 6.dp).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
         CompositionLocalProvider(LocalBringIntoViewSpec provides JustEnough) {
             LazyRow(Modifier.focusRestorer(), list, contentPadding = PaddingValues(horizontal = TvSide, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                items(items, key) { Box(place?.card(TvPlace.id(title, key(it))) ?: Modifier) { card(it) } }
+                // A list can't have the same key twice, and YouTube does repeat itself.
+                items(once, key) { Box(place?.card(TvPlace.id(title, key(it))) ?: Modifier) { card(it) } }
             }
         }
     }
