@@ -120,12 +120,15 @@ class PlaybackTest {
         fun visit(link: String) = app.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link), app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         visit("https://youtu.be/abcdefghijk?t=20"); until("the link plays from its time") { state.item?.video == "abcdefghijk" && state.playing && !state.loading && playing.position in 20_500..39_000 }
         fun short() = ShortsPlayer.open
-        fun goes(what: String, met: (ShortsPlayer) -> Boolean) = until(what) { short()?.let { it.playing && !it.loading && it.player.currentPosition > 500 && met(it) } == true }
+        fun goes(what: String, met: (ShortsPlayer) -> Boolean) = try { until(what) { short()?.let { it.playing && !it.loading && it.player.currentPosition > 500 && met(it) } == true } } catch (e: AssertionError) {
+            shot("short-trouble"); throw AssertionError(main { short()?.let { "Not in time: $what. ${it.item?.video}, playing ${it.playing}, loading ${it.loading}, ${it.trouble}, at ${it.player.currentPosition}, number ${app.container.shorts.at} of ${app.container.shorts.state.value.items.map { i -> i.video }}" } ?: "No Shorts" }, e)
+        }
         visit("https://www.youtube.com/shorts/ABCDEFGHIJK"); goes("the Short plays") { it.item?.video == "ABCDEFGHIJK" }; assertFalse("The video made way", state.playing); shot("short")
         val one = main { short()!! }; main { one.player.seekTo(39_000) }; goes("it starts over") { it.player.currentPosition < 20_000 }
         assertTrue("Watched whole", "ABCDEFGHIJK" in app.container.shorts.liked)
         val m = app.resources.displayMetrics; val x = m.widthPixels / 3
-        on.uiAutomation.executeShellCommand("input swipe $x ${m.heightPixels * 6 / 10} $x ${m.heightPixels * 2 / 10} 150").use { p -> ParcelFileDescriptor.AutoCloseInputStream(p).use { it.readBytes() } }
+        // Over more than half of the screen, which counts no matter how slowly an emulator moves the finger.
+        on.uiAutomation.executeShellCommand("input swipe $x ${m.heightPixels * 7 / 10} $x ${m.heightPixels / 10} 250").use { p -> ParcelFileDescriptor.AutoCloseInputStream(p).use { it.readBytes() } }
         goes("the next one plays") { it.item?.video?.startsWith("up") == true }; shot("short-next")
         scenario!!.moveToState(Lifecycle.State.CREATED); until("it's quiet once the app is left") { !one.playing }
         scenario!!.moveToState(Lifecycle.State.RESUMED); goes("and goes on afterwards") { true }
