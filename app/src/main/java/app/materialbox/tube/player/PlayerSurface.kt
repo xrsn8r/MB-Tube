@@ -57,12 +57,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
-/** The picture and its subtitles. With the glow on it's drawn so that the glow can take colours from it, otherwise in the way that costs the least. */
+/** The picture and its subtitles. [drawn] by the app where the glow takes colours from it or glass blurs it (glass draws stray lines over video it can't read), otherwise in the way that costs the least. */
 @Composable
-internal fun Picture(player: Player?, glow: Boolean, onTexture: (TextureView?) -> Unit) = key(glow) {
+internal fun Picture(player: Player?, drawn: Boolean, onTexture: (TextureView?) -> Unit) = key(drawn) {
     AndroidView(
         factory = { ctx ->
-            val view = if (glow) LayoutInflater.from(ctx).inflate(R.layout.player_texture, null) as PlayerView
+            val view = if (drawn) LayoutInflater.from(ctx).inflate(R.layout.player_texture, null) as PlayerView
             else PlayerView(ctx).apply { useController = false; resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT }
             view.subtitleView?.run { setUserDefaultStyle(); setUserDefaultTextSize() }
             onTexture(view.videoSurfaceView as? TextureView)

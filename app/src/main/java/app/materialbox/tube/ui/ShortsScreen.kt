@@ -99,7 +99,7 @@ fun ShortsScreen(onChannel: (Channel) -> Unit) {
                     val v = s.items[n]; val id = v.video!!; val a = s.abouts[id]; val here = n == pager.settledPage && player.item?.video == id
                     Box(Modifier.fillMaxSize()) {
                         AsyncImage(v.image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-                        if (here) Picture(player.player, glow = true) {}
+                        if (here) Picture(player.player, drawn = true) {}
                         Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null, onClickLabel = if (player.playing) "Pause" else "Play") { player.toggle() })
                         if (here) Doing(player)
                         val maker = a?.channelId?.let { Channel(it, a.author.orEmpty(), a.authorImage) }

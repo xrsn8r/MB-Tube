@@ -193,7 +193,7 @@ internal fun PlayerHost(playing: Playing, prefs: Prefs, subscriptions: Subscript
                 // On the move the picture is scaled instead of given a new size with every frame.
                 val moving = !motion.full && ((m > 0f && m < 1f) || (motion.expand.value > 0f && motion.expand.value < 1f))
                 Box(Modifier.fillMaxSize().scaledInsteadOfResized(moving, screenW, baseH)) {
-                    Picture(player, c.glow) { texture = it }
+                    Picture(player, drawn = c.glow || Build.VERSION.SDK_INT >= 36 && !saving) { texture = it }
                     // Until the video itself is there.
                     if (s.video == null) AsyncImage(s.item?.image, null, Modifier.fillMaxSize().background(Color.Black).graphicsLayer { alpha = 0.6f }, contentScale = ContentScale.Fit)
                 }
