@@ -13,7 +13,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -51,7 +50,6 @@ internal fun PlayerSheet(sheet: Sheet, s: PlayState, at: Long, playing: Playing,
     ChoiceSheet(title, choices, onDismiss)
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ChoiceSheet(title: String, choices: List<Choice>, onDismiss: () -> Unit) = GlassSheet(onDismiss) { Choices(title, choices, onDismiss) }
 

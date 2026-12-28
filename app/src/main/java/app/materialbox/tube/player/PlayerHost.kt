@@ -1,8 +1,5 @@
 package app.materialbox.tube.player
 
-import androidx.compose.material3.ExperimentalMaterial3Api
-import app.materialbox.tube.ui.share
-import app.materialbox.tube.ui.GlassSheet
 import android.os.Build
 import android.view.TextureView
 import androidx.activity.ComponentActivity
@@ -24,7 +21,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -36,10 +32,10 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -69,8 +65,15 @@ import app.materialbox.tube.data.Channel
 import app.materialbox.tube.data.Leaving
 import app.materialbox.tube.data.Prefs
 import app.materialbox.tube.data.Subscriptions
+import app.materialbox.tube.ui.FollowPicture
+import app.materialbox.tube.ui.GlassSheet
+import app.materialbox.tube.ui.LocalPageLight
+import app.materialbox.tube.ui.PageLight
 import app.materialbox.tube.ui.Problem
+import app.materialbox.tube.ui.barTint
+import app.materialbox.tube.ui.lit
 import app.materialbox.tube.ui.rememberPowerSave
+import app.materialbox.tube.ui.share
 import app.materialbox.tube.ui.videos
 import coil3.compose.AsyncImage
 import dev.chrisbanes.haze.HazeInput
@@ -82,15 +85,25 @@ import dev.chrisbanes.haze.rememberHazeState
 import kotlin.math.abs
 import kotlinx.coroutines.delay
 
-internal val MiniHeight = 64.dp
+internal val MiniHeight = 68.dp
+/** Between the small player and its picture. */
+internal val MiniInset = 7.dp
 
 /**
  * The open video, over whatever the app shows: fullscreen, above its page, or small at the bottom.
  * It's one view all along, only its size and place change, so the picture never stops.
  */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun PlayerHost(playing: Playing, prefs: Prefs, subscriptions: Subscriptions, signedIn: Boolean = false, /** Space to keep under the small player. */ miniBottom: Dp, /** The app behind it, to blur. */ behind: HazeState?, onChannel: (Channel) -> Unit, /** Space to keep beside the small player. */ miniSide: Dp = 12.dp) {
+internal fun PlayerHost(playing: Playing, prefs: Prefs, subscriptions: Subscriptions, signedIn: Boolean = false, /** Space to keep under the small player. */ miniBottom: Dp, /** The app behind it, to blur. */ behind: HazeState?, onChannel: (Channel) -> Unit, /** Space to keep beside the small player. */ miniSide: Dp = 16.dp, /** It sits between the bar's two buttons. */ narrow: Boolean = false) {
+    // The page, the small player and their menus are lit by the open video, whatever lights the app behind them.
+    val light = remember { PageLight() }; val shown by playing.state.collectAsStateWithLifecycle()
+    SideEffect { light.picture = shown.item?.image }
+    FollowPicture(light)
+    CompositionLocalProvider(LocalPageLight provides light) { OpenVideo(playing, prefs, subscriptions, signedIn, miniBottom, behind, onChannel, miniSide, narrow, light) }
+}
+
+@Composable
+private fun OpenVideo(playing: Playing, prefs: Prefs, subscriptions: Subscriptions, signedIn: Boolean, miniBottom: Dp, behind: HazeState?, onChannel: (Channel) -> Unit, miniSide: Dp, narrow: Boolean, light: PageLight) {
     val s by playing.state.collectAsStateWithLifecycle(); val at by playing.at.collectAsStateWithLifecycle()
     val player by playing.player.collectAsStateWithLifecycle(); val c by prefs.choices.collectAsStateWithLifecycle(); val watched by prefs.watched.collectAsStateWithLifecycle()
     val queue by playing.queue.collectAsStateWithLifecycle()
@@ -135,10 +148,10 @@ internal fun PlayerHost(playing: Playing, prefs: Prefs, subscriptions: Subscript
     val next = remember(s.about) { videos(s.about?.next.orEmpty()) }
     /** How far it is on its way to the small player. */
     val m = motion.miniProgress
-    val colors = MaterialTheme.colorScheme
+    val colors = MaterialTheme.colorScheme; val tint = barTint(light)
 
     BoxWithConstraints(
-        Modifier.fillMaxSize().background(if (motion.full) Color.Black else colors.background.copy(alpha = 1f - m))
+        Modifier.fillMaxSize().then(if (motion.full) Modifier.background(Color.Black) else Modifier.lit(light, colors.background) { 1f - m })
             // Keeps touches from the app underneath, except around the small player.
             .then(if (motion.isMini) Modifier else Modifier.pointerInput(Unit) { awaitEachGesture { awaitFirstDown(requireUnconsumed = false); do { val e = awaitPointerEvent() } while (e.changes.any { it.pressed }) } }),
     ) {
@@ -151,12 +164,11 @@ internal fun PlayerHost(playing: Playing, prefs: Prefs, subscriptions: Subscript
         val watchH = baseH + (screenH - top - baseH) * motion.expand.value
         val x = if (motion.full) 0.dp else between(0.dp, side); val y = if (motion.full) 0.dp else between(top, miniY)
         val w = if (motion.full) screenW else between(screenW, screenW - side * 2); val h = if (motion.full) screenH else between(watchH, MiniHeight)
-        val videoW = if (motion.full) w else between(w, MiniHeight * 16f / 9f)
+        val videoW = if (motion.full) w else between(w, (MiniHeight - MiniInset * 2) * 16f / 9f)
         val glass = behind != null && Build.VERSION.SDK_INT >= 36 && !saving
-        val shape = RoundedCornerShape(20.dp * m)
+        val shape = RoundedCornerShape(26.dp * m); val inset = MiniInset * m
 
         if (!motion.full) {
-            Box(Modifier.fillMaxWidth().height(top * (1f - m)).background(Color.Black))
             if (glowing) WatchGlow(glow, top + baseH, visible = (1f - m) * (1f - motion.expand.value))
         }
         Box(
@@ -175,8 +187,8 @@ internal fun PlayerHost(playing: Playing, prefs: Prefs, subscriptions: Subscript
                     alpha = 1f - (abs(motion.dismissX.value) / size.width.coerceAtLeast(1f)).coerceIn(0f, 0.8f)
                 }
                 .shadow(8.dp * m, shape).clip(shape)
-                .then(if (glass && m > 0f) Modifier.hazeBlur(HazeInput.Sources(behind), HazeMaterials.thin(app.materialbox.tube.ui.glassTint())) else Modifier)
-                .background(lerp(Color.Black, if (glass) Color.Transparent else colors.surfaceContainerHigh, m))
+                .then(if (glass && m > 0f) Modifier.hazeBlur(HazeInput.Sources(behind), HazeMaterials.thin(tint)) else Modifier)
+                .background(lerp(Color.Black, if (glass) Color.Transparent else tint, m))
                 .then(if (m > 0f) Modifier.border(1.dp, colors.onSurface.copy(alpha = 0.22f * m), shape) else Modifier)
                 .graphicsLayer {
                     // Leaving fullscreen: the picture shrinks and follows the finger.
@@ -188,7 +200,7 @@ internal fun PlayerHost(playing: Playing, prefs: Prefs, subscriptions: Subscript
                 }
                 .background(lerp(Color.Black, Color.Transparent, m)).clipToBounds(),
         ) {
-            Box(Modifier.width(videoW).fillMaxHeight().background(Color.Black).hazeSource(haze).pictureInPictureSource(activity, settled = m == 0f || m == 1f, aspect = s.aspect, auto = c.leaving == Leaving.PICTURE && s.playing)) {
+            Box(Modifier.padding(inset).width(videoW).fillMaxHeight().clip(RoundedCornerShape(19.dp * m)).background(Color.Black).hazeSource(haze).pictureInPictureSource(activity, settled = m == 0f || m == 1f, aspect = s.aspect, auto = c.leaving == Leaving.PICTURE && s.playing)) {
                 if (glowing && m < 1f) AmbientGlow(glow, visible = 1f - m)
                 // On the move the picture is scaled instead of given a new size with every frame.
                 val moving = !motion.full && ((m > 0f && m < 1f) || (motion.expand.value > 0f && motion.expand.value < 1f))
@@ -230,7 +242,7 @@ internal fun PlayerHost(playing: Playing, prefs: Prefs, subscriptions: Subscript
                     Pill(if (ui.fast) "2× speed" else ui.toast, ui.fast, haze, Modifier.align(Alignment.TopCenter).padding(top = if (motion.full) 40.dp else 12.dp))
                 }
             }
-            if (m > 0f && !motion.full) MiniBar(s, at, m, videoW, playing::toggle, if (miniSide == 12.dp) playing::close else null)
+            if (m > 0f && !motion.full) MiniBar(s, at, m, videoW, playing::toggle, if (s.next != null) playing::next else null, narrow, playing::close)
         }
 
         if (!motion.full && m < 1f) WatchPage(
@@ -239,6 +251,7 @@ internal fun PlayerHost(playing: Playing, prefs: Prefs, subscriptions: Subscript
             following = maker?.let { m -> followed.any { it.id == m.id } }, onFollow = { maker?.let(subscriptions::toggle) }, onChannel = { maker?.let { motion.toMini(); onChannel(it) } },
             onLike = if (signedIn) playing::like else null, onShare = { s.item?.video?.let { activity.share("https://youtu.be/$it") } }, queue = queue,
             comments = comments, reading = reading, onRead = { reading = it }, low = screenH - top - baseH < 400.dp,
+            download = downloadLabel(playing.downloads, s.item?.video), autoplay = c.autoplay, onAutoplay = { prefs.change { copy(autoplay = it) } },
         )
         if (motion.full && !motion.inPip && motion.reveal.value > 0f) NextOverlay(motion, haze, next, watched) { playing.open(it); motion.closeOverlay() }
     }
@@ -247,7 +260,7 @@ internal fun PlayerHost(playing: Playing, prefs: Prefs, subscriptions: Subscript
         null -> {}
         Sheet.DOWNLOAD -> DownloadSheet(s, playing.downloads, close)
         Sheet.SAVE -> s.item?.video?.let { SaveSheet(it, close) }
-        Sheet.MORE -> { val label = downloadLabel(playing.downloads, s.item?.video); val sleep by playing.sleep.collectAsStateWithLifecycle(); GlassSheet(close) { MoreMenu(s, signedIn, label, queue.size, sleep) { ui.sheet = it } } }
+        Sheet.MORE -> { val sleep by playing.sleep.collectAsStateWithLifecycle(); GlassSheet(close) { MoreMenu(s, queue.size, sleep) { ui.sheet = it } } }
         Sheet.ABOUT -> s.about?.let { a -> GlassSheet(close) { Details(a, s.item?.title.orEmpty(), s.dislikes) } }
         Sheet.QUEUE -> GlassSheet(close) { QueueList(queue, { close(); playing.jumpTo(it) }, playing::moveInQueue, playing::removeFromQueue, playing::clearQueue) }
         else -> PlayerSheet(sheet, s, at, playing, close)

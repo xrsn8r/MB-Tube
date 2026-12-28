@@ -115,13 +115,13 @@ class ScreensTest {
     @Test fun searching() {
         var opened: Channel? = null
         show("search") { Search(SearchState("saltwind", results = some, channels = listOf(Item(channel = "UC1", title = "Saltwind Workshop", about = "@saltwind • 310K subscribers"))), {}, {}, {}, emptyMap(), {}, { opened = it }) }
-        rule.onNodeWithText("Saltwind Workshop").performClick(); assertEquals("UC1", opened?.id)
+        rule.onAllNodesWithText("Saltwind Workshop")[0].performClick(); assertEquals("UC1", opened?.id)
     }
 
     @Test fun following() {
         var opened: Channel? = null
         show("subscriptions") { Subscribed(listOf(Channel("UC1", "Saltwind Workshop"), Channel("UC2", "Ivy Lane"), Channel("UC3", "Paper Harbour")), some, NewsState(), null, emptyMap(), {}, {}, {}, { opened = it }) }
-        rule.onNodeWithText("Ivy Lane").performClick(); assertEquals("UC2", opened?.id)
+        rule.onAllNodesWithText("Ivy Lane")[0].performClick(); assertEquals("UC2", opened?.id)
     }
 
     @Test fun pickingWhatToSeeOfTheSubscriptions() {
@@ -130,15 +130,17 @@ class ScreensTest {
         val more = some + Item("s1", title = "A tiny knot", about = "Ivy Lane • 2 hours ago", short = true)
         show("subscriptions-account") { Subscribed(names.mapIndexed { n, t -> Channel("UC$n", t, fresh = n in 1..2) }, more, NewsState(), null, emptyMap(), {}, {}, {}, {}, signedIn = true, kind = kind.value, onKind = { kind.value = it }, onAll = { all = true }) }
         assertEquals(2, rule.onAllNodesWithContentDescription("New").fetchSemanticsNodes().size)
+        rule.onNodeWithText("Shorts").assertDoesNotExist(); rule.onNodeWithContentDescription("What to show").performClick(); rule.waitForIdle()
         rule.onNodeWithText("Shorts").performClick(); rule.waitForIdle(); rule.onNodeWithText("A tiny knot").assertIsDisplayed(); rule.onNodeWithText("How a lighthouse lens is made").assertDoesNotExist()
         rule.onNodeWithText("Live").performClick(); rule.waitForIdle(); rule.onNodeWithText("No live videos from your channels right now").assertIsDisplayed()
-        rule.onAllNodesWithText("All")[0].performClick(); assertTrue(all)
+        // Putting the choices away shows everything again.
+        rule.onNodeWithContentDescription("What to show").performClick(); rule.waitForIdle(); assertEquals(app.materialbox.tube.data.Kind.ALL, kind.value); rule.onNode(androidx.compose.ui.test.hasScrollToIndexAction() and androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.HorizontalScrollAxisRange) and androidx.compose.ui.test.hasAnyChild(androidx.compose.ui.test.hasText("Ivy Lane"))).performScrollToIndex(names.size); rule.onNodeWithText("All").performClick(); assertTrue(all)
     }
 
     /** With Shorts hidden they're gone from both lists, and can't be picked. */
     @Test fun hidesShorts() {
         val more = some + Item("s1", title = "A tiny knot", about = "Ivy Lane • 2 hours ago", short = true); val home = androidx.compose.runtime.mutableStateOf(true)
-        show("hides-shorts") { if (home.value) Home(Topic.YOU, StreamState(more.reversed()), emptyMap(), {}, {}, {}, {}, {}, shorts = false) else Subscribed(listOf(Channel("UC1", "Ivy Lane")), more.reversed(), NewsState(), null, emptyMap(), {}, {}, {}, {}, signedIn = true, kind = app.materialbox.tube.data.Kind.SHORTS, shorts = false) }
+        show("hides-shorts") { if (home.value) Home(Topic.YOU, StreamState(more.reversed()), emptyMap(), {}, {}, {}, {}, shorts = false) else Subscribed(listOf(Channel("UC1", "Ivy Lane")), more.reversed(), NewsState(), null, emptyMap(), {}, {}, {}, {}, signedIn = true, kind = app.materialbox.tube.data.Kind.SHORTS, shorts = false) }
         rule.onNodeWithText("A tiny knot").assertDoesNotExist(); home.value = false; rule.waitForIdle(); rule.onNodeWithText("A tiny knot").assertDoesNotExist(); rule.onNodeWithText("Shorts").assertDoesNotExist(); rule.onNodeWithText("Live").assertExists()
     }
 
@@ -195,7 +197,7 @@ class ScreensTest {
             2 to TabState(ProfilePage(items = shorts), false), 3 to TabState(ProfilePage(items = lists), false), 4 to TabState(ProfilePage(items = posts), false)), loading = false))
         var followed = false; var order = ""; var list = ""; var asked = false
         show("channel") { ChannelPage(saltwind, s.value, false, emptyMap(), ChannelDo({ followed = true }, onTab = { s.value = s.value.copy(tab = it) }, onOrder = { order = it }, onAbout = { asked = true; s.value = s.value.copy(about = ProfileAbout(profile.description, "Joined Mar 21, 2008", "5M views", "Norway", listOf(ProfileAbout.Link("Our site", "saltwind.test", "https://saltwind.test")))) }, onSeek = { s.value = s.value.copy(sought = it, found = TabState(ProfilePage(items = if (it.isNullOrBlank()) emptyList() else some), false)) }, open = Open(list = { t, id -> list = "$t $id" }))) }
-        rule.onNodeWithText("310K subscribers · 117 videos").assertIsDisplayed(); rule.onNodeWithText("@saltwind").assertIsDisplayed(); rule.onNodeWithText("Subscribe").performClick(); assertTrue(followed)
+        rule.onNodeWithText("@saltwind · 310K subscribers · 117 videos").assertIsDisplayed(); rule.onNodeWithText("Subscribe").performClick(); assertTrue(followed)
         fun shoot(n: String) { rule.waitForIdle(); System.getenv("MB_SHOTS")?.let { d -> java.io.File(d, "tube-channel-$n.png").outputStream().use { o -> rule.onRoot().captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 90, o) } } }
         for (t in listOf("Videos", "Shorts", "Playlists", "Posts")) { rule.onAllNodesWithText(t)[0].performClick(); shoot(t.lowercase()) }
         rule.onNodeWithText("The new workshop is open.", substring = true).assertExists()
@@ -236,10 +238,10 @@ class ScreensTest {
     }
 
     @Test fun startingOnHome() {
-        var opened: Item? = null; var settings = false
-        show("home") { Home(Topic.YOU, StreamState(some), mapOf("b2" to Prefs.Place(3, 10, 0)), {}, {}, {}, { opened = it }, { settings = true }) }
+        var opened: Item? = null; var topic = Topic.YOU
+        show("home") { Home(Topic.YOU, StreamState(some), mapOf("b2" to Prefs.Place(3, 10, 0)), { topic = it }, {}, {}, { opened = it }) }
         rule.onNodeWithText("How a lighthouse lens is made").performClick(); assertEquals("a1", opened?.video)
-        rule.onNodeWithContentDescription("Settings").performClick(); assertTrue(settings)
+        rule.onNodeWithContentDescription("Topics").performClick(); rule.waitForIdle(); rule.onNodeWithText("Sports").performClick(); assertEquals(Topic.SPORTS, topic)
     }
 
     @Test fun trouble() {
@@ -277,7 +279,7 @@ class ScreensTest {
     @Test fun watching() {
         val sheets = ArrayList<app.materialbox.tube.player.Sheet>()
         show("watch") { Column { Player(state, true, Modifier.fillMaxWidth().aspectRatio(16f / 9)); WatchPage(state, emptyMap(), sheets::add, {}, {}, {}, following = false) } }
-        rule.onNodeWithText("Saltwind Workshop").assertIsDisplayed(); rule.onNodeWithText("Skip the sponsor").assertIsDisplayed()
+        rule.onAllNodesWithText("Saltwind Workshop")[0].assertIsDisplayed(); rule.onNodeWithText("Skip the sponsor").assertIsDisplayed()
         rule.onNodeWithText("· Grinding the prisms").assertIsDisplayed(); rule.onNodeWithText("more").performClick(); rule.onNodeWithContentDescription("More").performClick(); assertEquals(listOf(app.materialbox.tube.player.Sheet.ABOUT, app.materialbox.tube.player.Sheet.MORE), sheets)
     }
 
@@ -318,8 +320,9 @@ class ScreensTest {
     }
 
     @Test fun small() {
-        show("mini") { Box(Modifier.padding(12.dp).fillMaxWidth().height(64.dp).background(MaterialTheme.colorScheme.surfaceContainerHigh)) { MiniBar(state, 312_000, 1f, 114.dp, {}, {}) } }
-        rule.onNodeWithContentDescription("Close player").assertIsDisplayed()
+        var skipped = false
+        show("mini") { Box(Modifier.padding(12.dp).fillMaxWidth().height(64.dp).background(MaterialTheme.colorScheme.surfaceContainerHigh)) { MiniBar(state, 312_000, 1f, 96.dp, {}, { skipped = true }) {} } }
+        rule.onNodeWithText("14 min left · Saltwind Workshop").assertIsDisplayed(); rule.onNodeWithContentDescription("Next").performClick(); assertTrue(skipped)
     }
 
     @Test fun aNewCoreIsReady() {
@@ -339,9 +342,11 @@ class ScreensTest {
     }
 
     @Test fun downloads() {
+        var paused = ""
         val all = listOf(app.materialbox.tube.data.Download(some[0], 1080, bytes = 240_000_000), app.materialbox.tube.data.Download(some[1], 720, bytes = 90_000_000), app.materialbox.tube.data.Download(some[0].copy(video = "c3"), 720, trouble = "The connection was lost"), app.materialbox.tube.data.Download(some[1].copy(video = "d4"), 1440, bytes = 1_300_000_000, done = true))
-        show("downloads") { app.materialbox.tube.ui.DownloadList(all.reversed(), mapOf("a1" to 100_800_000), false, emptyMap(), {}, {}) {} }
-        rule.onNodeWithText("42% of 240 MB").assertExists(); rule.onNodeWithText("Waiting its turn").assertExists(); rule.onNodeWithText("The connection was lost").assertExists(); rule.onNodeWithText("1440p \u00b7 1.3 GB").assertExists()
+        show("downloads") { app.materialbox.tube.ui.DownloadList(all.reversed(), mapOf("a1" to 100_800_000), false, emptyMap(), {}, {}, {}, free = 40_000_000_000) { paused = it.id } }
+        rule.onNodeWithText("42% of 240 MB").assertExists(); rule.onNodeWithText("Waiting its turn").assertExists(); rule.onNodeWithText("The connection was lost").assertExists(); rule.onNodeWithText("1440p \u00b7 1.3 GB", substring = true).assertExists()
+        rule.onNodeWithText("1.3 GB").assertExists(); rule.onNodeWithText("40.0 GB free").assertExists(); rule.onAllNodesWithContentDescription("Pause How a lighthouse lens is made")[0].performClick(); assertEquals("a1", paused)
     }
 
     /** Black in the dark, but never in the light. */

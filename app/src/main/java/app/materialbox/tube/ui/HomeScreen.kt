@@ -1,27 +1,17 @@
 package app.materialbox.tube.ui
 
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LoadingIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults.Indicator
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
@@ -46,6 +36,7 @@ import app.materialbox.tube.attempt
 import app.materialbox.tube.data.ForYou
 import app.materialbox.tube.data.GroupPages
 import app.materialbox.tube.data.Item
+import app.materialbox.tube.data.News
 import app.materialbox.tube.data.Pages
 import app.materialbox.tube.data.Prefs
 import app.materialbox.tube.data.Recommended
@@ -53,10 +44,12 @@ import app.materialbox.tube.data.YouTube
 import app.materialbox.tube.data.trouble
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
@@ -104,52 +97,57 @@ class HomeModel(private val app: AppContainer) : ViewModel() {
 }
 
 @Composable
-fun HomeScreen(onVideo: (Item) -> Unit, onSettings: () -> Unit) {
+fun HomeScreen(onVideo: (Item) -> Unit) {
     val container = LocalAppContainer.current; val model = viewModel { HomeModel(container) }
     var topic by rememberSaveable { mutableStateOf(Topic.YOU) }
     val stream = model.of(topic); val s by stream.state.collectAsStateWithLifecycle()
     val watched by container.prefs.watched.collectAsStateWithLifecycle()
     LaunchedEffect(stream) { stream.start() }
     val choices by container.prefs.choices.collectAsStateWithLifecycle()
-    Home(topic, s, watched, { topic = it }, stream::more, stream::refresh, onVideo, onSettings, choices.shorts)
+    Home(topic, s, watched, { topic = it }, stream::more, stream::refresh, onVideo, choices.shorts)
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
+/** Laid out like a front page: one big story, two smaller ones, then the rest in short, over and over. The first one lights the page. */
 @Composable
-internal fun Home(topic: Topic, s: StreamState, watched: Map<String, Prefs.Place>, onTopic: (Topic) -> Unit, onMore: () -> Unit, onRefresh: () -> Unit, onVideo: (Item) -> Unit, onSettings: () -> Unit, shorts: Boolean = true) = GlassPage({
-    Row(Modifier.fillMaxWidth().padding(start = Edge, end = 8.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("MB Tube", Modifier.weight(1f), style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.onBackground)
-        IconButton(onSettings) { Icon(Icons.Rounded.Settings, "Settings", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
-    }
-    Picks(Topic.entries.map { it.label }, topic.ordinal) { onTopic(Topic.entries[it]) }
-}) { top ->
+internal fun Home(topic: Topic, s: StreamState, watched: Map<String, Prefs.Place>, onTopic: (Topic) -> Unit, onMore: () -> Unit, onRefresh: () -> Unit, onVideo: (Item) -> Unit, shorts: Boolean = true) {
     val list = remember(topic) { LazyListState() }; val shown = remember(s.videos, shorts) { if (shorts) s.videos else s.videos.filter { !it.short } }
-    WhenNearEnd(list, s.videos.size, onMore)
-    when {
-        s.videos.isEmpty() && s.trouble != null -> Problem(s.trouble, onAgain = onRefresh)
-        shown.isEmpty() && !s.loading && !s.more -> Problem("YouTube has nothing here right now", onAgain = onRefresh)
-        s.videos.isEmpty() -> Box(Modifier.fillMaxSize(), Alignment.Center) { LoadingIndicator() }
-        else -> Pulled(s.refreshing, onRefresh, top) {
-            LazyColumn(Modifier.fillMaxSize(), list, contentPadding = pagePadding(top), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                videoCards(shown, watched, onVideo)
-                if (s.loading || shown.isEmpty()) item("loading") { Box(Modifier.fillMaxWidth().padding(16.dp), Alignment.Center) { LoadingIndicator() } }
+    var picking by rememberSaveable { mutableStateOf(topic != Topic.YOU) }
+    LitBy(shown.firstOrNull()?.image)
+    GlassPage({
+        PageHead(if (topic == Topic.YOU) "Today" else topic.label) { RoundButton(Icons.Rounded.Tune, "Topics", { picking = !picking }, on = picking) }
+        AnimatedVisibility(picking) { Picks(Topic.entries.map { it.label }, topic.ordinal) { onTopic(Topic.entries[it]) } }
+    }, list) { top ->
+        WhenNearEnd(list, s.videos.size, onMore)
+        when {
+            s.videos.isEmpty() && s.trouble != null -> Problem(s.trouble, onAgain = onRefresh)
+            shown.isEmpty() && !s.loading && !s.more -> Problem("YouTube has nothing here right now", onAgain = onRefresh)
+            s.videos.isEmpty() -> Box(Modifier.fillMaxSize(), Alignment.Center) { Spinner() }
+            else -> Pulled(s.refreshing, onRefresh, top) {
+                LazyColumn(Modifier.fillMaxSize(), list, contentPadding = pagePadding(top), verticalArrangement = Arrangement.spacedBy(LineGap)) {
+                    frontPages(shown, watched, onVideo)
+                    if (s.loading || shown.isEmpty()) loadingMore()
+                }
             }
         }
     }
 }
 
-/** Pulling down refreshes. The sign for it comes out from under the header, which is [top] high. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun Pulled(refreshing: Boolean, onRefresh: () -> Unit, top: Dp, content: @Composable BoxScope.() -> Unit) {
-    val pull = rememberPullToRefreshState()
-    PullToRefreshBox(refreshing, onRefresh, Modifier.fillMaxSize(), pull, indicator = { Indicator(pull, refreshing, Modifier.align(Alignment.TopCenter).padding(top = top)) }, content = content)
+/** How many videos a front page has. */
+private const val STORIES = 12
+
+private fun LazyListScope.frontPages(videos: List<Item>, watched: Map<String, Prefs.Place>, onVideo: (Item) -> Unit) = videos.chunked(STORIES).forEach { page ->
+    item(page[0].video) { BigCard(page[0], watched, onVideo = onVideo) }
+    // Two that aren't there yet would jump once they come.
+    val two = if (page.size > 2) page.subList(1, 3) else emptyList()
+    if (two.isNotEmpty()) item(two[0].video) { Row(Modifier.padding(horizontal = Edge).padding(bottom = 8.dp), Arrangement.spacedBy(12.dp)) { two.forEach { HalfCard(it, watched, Modifier.weight(1f), onVideo) } } }
+    videoLines(page.drop(1 + two.size), watched, onVideo)
 }
 
-/** A row of choices, one of which is on. */
+/** Pulling down refreshes. The sign for it comes out from under the header, which is [top] high. */
 @Composable
-internal fun Picks(labels: List<String>, on: Int, onPick: (Int) -> Unit) = Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = Edge, vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
-    labels.forEachIndexed { n, label -> FilterChip(n == on, { onPick(n) }, { Text(label) }, shape = CircleShape) }
+internal fun Pulled(refreshing: Boolean, onRefresh: () -> Unit, top: Dp, content: @Composable BoxScope.() -> Unit) {
+    val pull = rememberPullToRefreshState(); val glow = glowColour(); val back = barTint(LocalPageLight.current)
+    PullToRefreshBox(refreshing, onRefresh, Modifier.fillMaxSize(), pull, indicator = { Indicator(pull, refreshing, Modifier.align(Alignment.TopCenter).padding(top = top), containerColor = back, color = glow) }, content = content)
 }
 
 /** Asks for more before the end is reached, once for each [size]. */

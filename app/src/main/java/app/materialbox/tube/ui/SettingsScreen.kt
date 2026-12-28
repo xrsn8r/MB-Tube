@@ -1,10 +1,9 @@
 package app.materialbox.tube.ui
 
-import androidx.compose.material.icons.rounded.SettingsBackupRestore
-import androidx.compose.material.icons.rounded.Bolt
 import android.content.Intent
 import android.text.format.DateUtils
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -13,24 +12,26 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AutoFixHigh
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.ContentCut
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ExpandMore
@@ -41,18 +42,14 @@ import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PlayCircle
+import androidx.compose.material.icons.rounded.SettingsBackupRestore
 import androidx.compose.material.icons.rounded.SystemUpdateAlt
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -64,8 +61,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
@@ -81,14 +83,24 @@ import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.materialbox.tube.BuildConfig
 import app.materialbox.tube.core.CoresState
+import app.materialbox.tube.data.Backup
 import app.materialbox.tube.data.Choices
+import app.materialbox.tube.data.Downloads
+import app.materialbox.tube.data.Kept
 import app.materialbox.tube.data.Leaving
 import app.materialbox.tube.data.Look
 import app.materialbox.tube.data.Notify
 import app.materialbox.tube.data.Part
 import app.materialbox.tube.data.Skipping
+import app.materialbox.tube.data.Subscriptions
+import app.materialbox.tube.data.Watching
+import app.materialbox.tube.data.YouTube
+import app.materialbox.tube.player.Glow
+import app.materialbox.tube.player.Picture
 import app.materialbox.tube.player.sizeName
+import app.materialbox.tube.update.Update
 import app.materialbox.tube.update.UpdateState
+import app.materialbox.tube.update.Updates
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -104,12 +116,9 @@ fun SettingsScreen(onBack: () -> Unit) {
     }, { container.updates.check() }, container.updates::install, history.size, signedIn = container.accounts.me.collectAsStateWithLifecycle().value != null, backup = { BackupSettings() }) { container.history.change { emptyList() }; container.prefs.forgetPlaces(); container.shorts.forget() }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun Settings(choices: Choices, onChange: (Choices.() -> Choices) -> Unit, c: CoresState, canGoBack: Boolean, update: UpdateState, onBack: () -> Unit, onCheck: () -> Unit, onGoBack: () -> Unit, onRestart: () -> Unit, onCheckApp: () -> Unit, onInstall: (app.materialbox.tube.update.Update) -> Unit, watched: Int = 0, signedIn: Boolean = false, backup: @Composable () -> Unit = {}, onForget: () -> Unit = {}) =
-    GlassPage({
-        Row(Modifier.padding(top = 12.dp, start = 4.dp), verticalAlignment = Alignment.CenterVertically) { IconButton(onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }; Text("Settings", style = MaterialTheme.typography.headlineLarge) }
-    }) { top -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(pagePadding(top))) {
+internal fun Settings(choices: Choices, onChange: (Choices.() -> Choices) -> Unit, c: CoresState, canGoBack: Boolean, update: UpdateState, onBack: () -> Unit, onCheck: () -> Unit, onGoBack: () -> Unit, onRestart: () -> Unit, onCheckApp: () -> Unit, onInstall: (app.materialbox.tube.update.Update) -> Unit, watched: Int = 0, signedIn: Boolean = false, backup: @Composable () -> Unit = {}, onForget: () -> Unit = {}) { val scroll = rememberScrollState(); KeepLight(); GlassPage({ PageHead("Settings", onBack) }, scroll) { top -> Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(pagePadding(top))) {
+        Plainer(choices.titles || choices.pictures) { on -> onChange { copy(titles = on, pictures = on) } }
         Section("Watching", listOf(
             Group("Picture size", Icons.Rounded.HighQuality, "${sizeName(choices.quality)} on Wi-Fi, ${sizeName(choices.mobile)} on mobile data") {
                 Ask("Picture size on Wi-Fi") { listOf(480, 720, 1080, 1440, 2160).forEach { Chip(sizeName(it), choices.quality == it) { onChange { copy(quality = it) } } } }
@@ -148,7 +157,7 @@ internal fun Settings(choices: Choices, onChange: (Choices.() -> Choices) -> Uni
             Group("Watch history", Icons.Rounded.History, if (watched == 0) "Nothing yet" else "$watched video${if (watched == 1) "" else "s"} on this phone") {
                 Quiet(if (signedIn) "Kept on this phone, to carry on where you left off." else "Kept on this phone. For you on Home is made from it.")
                 if (signedIn) Switched("Add to your YouTube history", "So YouTube's recommendations follow what you watch here", choices.history) { onChange { copy(history = it) } }
-                FilledTonalButton(onForget, enabled = watched > 0) { Text(if (watched > 0) "Clear $watched video${if (watched == 1) "" else "s"}" else "Nothing yet") }
+                QuietButton(if (watched > 0) "Clear $watched video${if (watched == 1) "" else "s"}" else "Nothing yet", onForget, enabled = watched > 0)
             },
         ))
         Section("App", listOf(
@@ -159,26 +168,26 @@ internal fun Settings(choices: Choices, onChange: (Choices.() -> Choices) -> Uni
             Group("YouTube links", Icons.Rounded.Link, "Open them in MB Tube") {
                 val context = LocalContext.current
                 Quiet("Links from other apps can open here. Android asks you to allow that yourself: turn on \"Open supported links\" and add the addresses. If the YouTube app is installed, turn it off there first. Sharing a link to MB Tube always works.")
-                FilledTonalButton({ runCatching { context.startActivity(Intent(android.provider.Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS, "package:${context.packageName}".toUri())) } }) { Text("Open Android's settings") }
+                QuietButton("Open Android's settings", { runCatching { context.startActivity(Intent(android.provider.Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS, "package:${context.packageName}".toUri())) } })
             },
             Group("Backup", Icons.Rounded.SettingsBackupRestore, "Move to another phone, or keep a copy") { backup() },
             Group("Updates", Icons.Rounded.SystemUpdateAlt, updateLine(update, c), alert = update is UpdateState.Available || update is UpdateState.NeedsPermission || c.next != null) {
                 Under("MB Tube ${BuildConfig.VERSION_NAME}")
                 when (update) {
-                    is UpdateState.Available -> { Text("Version ${update.update.version} is out", style = MaterialTheme.typography.titleMedium); Quiet(update.update.notes); Button({ onInstall(update.update) }) { Text("Update") } }
+                    is UpdateState.Available -> { Text("Version ${update.update.version} is out", style = MaterialTheme.typography.titleMedium); Quiet(update.update.notes); MainButton("Update", { onInstall(update.update) }) }
                     is UpdateState.NeedsPermission -> Quiet("Allow MB Tube to install updates, then come back.")
                     is UpdateState.Downloading -> LinearWavyProgressIndicator({ update.progress }, Modifier.fillMaxWidth())
                     is UpdateState.Installing -> Quiet("Installing…")
-                    else -> { FilledTonalButton(onCheckApp, enabled = update !is UpdateState.Checking) { Text("Check for updates") }; if (update is UpdateState.UpToDate) Quiet("You have the newest version") else if (update is UpdateState.Failed) Quiet(update.message) }
+                    else -> { QuietButton("Check for updates", onCheckApp, enabled = update !is UpdateState.Checking); if (update is UpdateState.UpToDate) Quiet("You have the newest version") else if (update is UpdateState.Failed) Quiet(update.message) }
                 }
                 Under("YouTube core")
                 Quiet("The part that talks to YouTube, made from SmartTube. It updates by itself, without a new version of the app.")
                 c.using?.let { Text("SmartTube from ${it.date}", style = MaterialTheme.typography.titleMedium); Quiet(listOfNotNull("Version ${it.number} (${it.smartTube.take(7)})", if (c.checkedAt > 0) "checked ${DateUtils.getRelativeTimeSpanString(c.checkedAt, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString().lowercase()}" else null).joinToString(" · ")) }
                 if (c.progress != null) LinearWavyProgressIndicator({ c.progress }, Modifier.fillMaxWidth())
-                if (c.next != null) { Text("Ready: ${c.next}. It's used from the next start."); Button(onRestart) { Text("Restart now") } }
+                if (c.next != null) { Text("Ready: ${c.next}. It's used from the next start."); MainButton("Restart now", onRestart) }
                 else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilledTonalButton(onCheck, enabled = !c.checking) { Text(if (c.checking) "Checking…" else "Check for a new core") }
-                    if (canGoBack) TextButton(onGoBack) { Text("Go back") }
+                    QuietButton(if (c.checking) "Checking…" else "Check for a new core", onCheck, enabled = !c.checking)
+                    if (canGoBack) QuietButton("Go back", onGoBack)
                 }
                 c.message?.let { Quiet(it) }
             },
@@ -186,7 +195,27 @@ internal fun Settings(choices: Choices, onChange: (Choices.() -> Choices) -> Uni
                 Quiet("SmartTube by yuliskov, whose core this app runs on, and NewTube by aleixrodriala, which it's based on. Both are free and open source under the MIT licence. Marked parts, titles and pictures come from SponsorBlock and DeArrow by Ajay Ramachandran, and dislikes from returnyoutubedislike.com.")
             },
         ))
-    } }
+    } } }
+
+/** What DeArrow does, shown on a made-up video, with its switch. */
+@Composable
+private fun Plainer(on: Boolean, onChange: (Boolean) -> Unit) = Row(
+    Modifier.fillMaxWidth().padding(horizontal = Edge).clip(MaterialTheme.shapes.extraLarge).background(veil(0.1f)).toggleable(on, role = Role.Switch, onValueChange = onChange).padding(14.dp),
+    Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
+) {
+    val p by animateFloatAsState(if (on) 1f else 0f, label = "plainer")
+    Column(Modifier.width(132.dp), Arrangement.spacedBy(6.dp)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9).clip(RoundedCornerShape(14.dp)).drawBehind {
+            // A hill under the evening sun, or the same thing shouted.
+            drawRect(Brush.verticalGradient(listOf(Color(0xFF2B4C7E), Color(0xFFE8A46C)))); drawCircle(Color(0xFFFFE3B0), size.height * 0.16f, Offset(size.width * 0.68f, size.height * 0.52f))
+            drawOval(Color(0xFF26352E), Offset(-size.width * 0.2f, size.height * 0.62f), Size(size.width * 1.1f, size.height)); drawOval(Color(0xFF17221D), Offset(size.width * 0.35f, size.height * 0.72f), Size(size.width, size.height))
+            drawRect(Color(0xFFFFD400), alpha = 0.55f * (1f - p)); drawCircle(Color.Red, size.height * 0.26f, Offset(size.width * 0.68f, size.height * 0.52f), 1f - p, Stroke(4.dp.toPx()))
+        }) { Text("WOW!!", Modifier.align(Alignment.CenterStart).padding(start = 8.dp).graphicsLayer { alpha = 1f - p; rotationZ = -10f }, Color.White, style = MaterialTheme.typography.titleLarge) }
+        Text(if (on) "Sunset over the hill" else "You WON\u2019T believe this", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+    }
+    Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) { Text("Plain titles and pictures", style = MaterialTheme.typography.titleMedium); Text("DeArrow swaps loud ones for what viewers wrote", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall) }
+    Toggle(on)
+}
 
 private fun kinds(n: Int) = "$n kind${if (n == 1) "" else "s"} of parts"
 
@@ -201,35 +230,31 @@ private class Group(val title: String, val icon: ImageVector, /** How things sta
 
 @Composable
 private fun Section(title: String, groups: List<Group>) {
-    Text(title, Modifier.padding(start = Edge + 16.dp, top = 16.dp, bottom = 8.dp).semantics { heading() }, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    Column(Modifier.padding(horizontal = Edge), Arrangement.spacedBy(3.dp)) {
-        groups.forEachIndexed { i, g ->
-            val top = if (i == 0) 20.dp else 6.dp; val bottom = if (i == groups.lastIndex) 20.dp else 6.dp
-            key(g.title) { Folder(g, RoundedCornerShape(top, top, bottom, bottom)) }
-        }
-    }
+    Text(title, Modifier.padding(start = Edge + 8.dp, top = 22.dp, bottom = 4.dp).semantics { heading() }, style = MaterialTheme.typography.titleSmall, color = glowColour())
+    Column(Modifier.padding(horizontal = Edge - 8.dp)) { groups.forEach { g -> key(g.title) { Folder(g) } } }
 }
 
 /** A row that opens in place, and scrolls up when what's in it doesn't fit below. */
 @Composable
-private fun Folder(group: Group, shape: Shape) {
+private fun Folder(group: Group) {
     var open by rememberSaveable { mutableStateOf(false) }
     val turn by animateFloatAsState(if (open) 180f else 0f, label = "arrow")
     val view = remember { BringIntoViewRequester() }; val scope = rememberCoroutineScope(); var size by remember { mutableStateOf(IntSize.Zero) }
+    val back by animateColorAsState(if (open) veil(0.08f) else Color.Transparent, label = "back")
     val under = with(LocalDensity.current) { 120.dp.toPx() }
-    Column(Modifier.fillMaxWidth().bringIntoViewRequester(view).onSizeChanged { size = it }.clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
+    Column(Modifier.fillMaxWidth().bringIntoViewRequester(view).onSizeChanged { size = it }.clip(RoundedCornerShape(24.dp)).background(back)) {
         Row(
             Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = if (open) "Close" else "Open") {
                 open = !open
                 // Once it's open. The bar at the bottom covers some of the page.
                 if (open) scope.launch { delay(350); view.bringIntoView(Rect(0f, 0f, size.width.toFloat(), size.height + under)) }
-            }.heightIn(min = 72.dp).padding(horizontal = 16.dp, vertical = 12.dp),
+            }.heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 9.dp),
             Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
         ) {
-            Icon(group.icon, null, tint = if (open || group.alert) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+            Icon(group.icon, null, tint = if (group.alert) glowColour() else MaterialTheme.colorScheme.onSurface)
             Column(Modifier.weight(1f)) {
                 Text(group.title, style = MaterialTheme.typography.titleMedium)
-                Text(group.line, style = MaterialTheme.typography.bodyMedium, color = if (group.alert) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(group.line, style = MaterialTheme.typography.bodyMedium, color = if (group.alert) glowColour() else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Icon(Icons.Rounded.ExpandMore, null, Modifier.graphicsLayer { rotationZ = turn }, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -241,19 +266,19 @@ private fun Folder(group: Group, shape: Shape) {
 
 /** A name for some settings within a group. */
 @Composable
-private fun Under(title: String) = Text(title, Modifier.padding(top = 8.dp).semantics { heading() }, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+private fun Under(title: String) = Text(title, Modifier.padding(top = 8.dp).semantics { heading() }, style = MaterialTheme.typography.titleSmall, color = glowColour())
 
 @Composable
 private fun Quiet(text: String) = Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
 @Composable
-private fun Ask(title: String, chips: @Composable () -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(4.dp)) { Text(title, style = MaterialTheme.typography.titleMedium); FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { chips() } }
+private fun Ask(title: String, chips: @Composable () -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { Text(title, style = MaterialTheme.typography.titleMedium); FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { chips() } }
 
 @Composable
-private fun Chip(label: String, on: Boolean, onClick: () -> Unit) = FilterChip(on, onClick, { Text(label) }, shape = CircleShape)
+private fun Chip(label: String, on: Boolean, onClick: () -> Unit) = Pick(label, on, onClick)
 
 @Composable
 private fun Switched(title: String, about: String, on: Boolean, onChange: (Boolean) -> Unit) = Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).toggleable(on, role = Role.Switch, onValueChange = onChange).padding(vertical = 4.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
     Column(Modifier.weight(1f)) { Text(title, style = MaterialTheme.typography.titleMedium); Quiet(about) }
-    Switch(on, null)
+    Toggle(on)
 }

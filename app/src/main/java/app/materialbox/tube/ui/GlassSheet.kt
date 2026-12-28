@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.BottomSheetDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetState
@@ -55,7 +54,6 @@ fun Modifier.sheetBackdrop(): Modifier {
  * behind it, and the rest of the app stays sharp. It's a solid sheet before Android 16, in Battery
  * Saver, and where there is no [LocalSheetBackdrop]. List rows inside need see-through colours.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GlassSheet(
     onDismissRequest: () -> Unit,
@@ -70,7 +68,7 @@ fun GlassSheet(
         onDispose { backdrop.sheets-- }
     }
     val shape = BottomSheetDefaults.ExpandedShape
-    val tint = MaterialTheme.colorScheme.surfaceContainerHigh
+    val tint = barTint(LocalPageLight.current)
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         modifier = modifier,

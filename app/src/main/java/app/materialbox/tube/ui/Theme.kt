@@ -9,7 +9,6 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.ColorScheme
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -35,7 +34,6 @@ val LocalAppContainer = staticCompositionLocalOf<AppContainer> { error("AppConta
  * Material 3 Expressive in the colours of the system (the wallpaper on a phone, the accent colour in Windows),
  * with the expressive spring-based motion scheme.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun TubeTheme(look: Look = Look.SYSTEM, /** Real black behind everything whenever it's dark. */ pureBlack: Boolean = false, content: @Composable () -> Unit) {
     val dark = when (look) { Look.SYSTEM -> isSystemInDarkTheme(); Look.LIGHT -> false; Look.DARK -> true }
@@ -122,11 +120,19 @@ private val AppShapes = Shapes(
     extraLarge = RoundedCornerShape(28.dp),
 )
 
+/** Our own font: Outfit with rounded corners. */
+val AppFont = FontFamily(
+    Font(R.font.mb_round_regular, FontWeight.Normal),
+    Font(R.font.mb_round_medium, FontWeight.Medium),
+    Font(R.font.mb_round_semibold, FontWeight.SemiBold),
+    Font(R.font.mb_round_bold, FontWeight.Bold),
+)
+
 /**
  * MB Round everywhere, bold for titles. Small text has digits of one width, so clocks and counts don't jump.
- * The font is made in the MaterialBox repository (scripts/make-font.py).
+ * The font is made in the MaterialBox repository (scripts/make-font.py). It has to be above this, or it isn't there yet.
  */
-private val AppTypography: Typography = Typography().let { base ->
+internal val AppTypography: Typography = Typography().let { base ->
     fun TextStyle.round(weight: FontWeight? = null, even: Boolean = false) =
         copy(fontFamily = AppFont, fontWeight = weight ?: fontWeight, letterSpacing = 0.sp, fontFeatureSettings = if (even) "tnum" else null)
     base.copy(
@@ -152,10 +158,3 @@ private val AppTypography: Typography = Typography().let { base ->
 @Composable
 private fun systemColors(dark: Boolean): ColorScheme = LocalContext.current.let { if (dark) dynamicDarkColorScheme(it) else dynamicLightColorScheme(it) }
 
-/** Our own font: Outfit with rounded corners. */
-val AppFont = FontFamily(
-    Font(R.font.mb_round_regular, FontWeight.Normal),
-    Font(R.font.mb_round_medium, FontWeight.Medium),
-    Font(R.font.mb_round_semibold, FontWeight.SemiBold),
-    Font(R.font.mb_round_bold, FontWeight.Bold),
-)

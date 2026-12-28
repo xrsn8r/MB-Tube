@@ -7,11 +7,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -23,6 +20,8 @@ import androidx.compose.ui.unit.dp
 import app.materialbox.tube.attempt
 import app.materialbox.tube.data.Backup
 import app.materialbox.tube.data.Notify
+import app.materialbox.tube.data.Save
+import app.materialbox.tube.data.YouTube
 import app.materialbox.tube.data.restore
 import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
@@ -52,11 +51,11 @@ internal fun BackupBox(found: Backup?, said: String?, onSave: () -> Unit, onOpen
     @Composable fun quiet(text: String) = Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     if (found == null) {
         quiet("Your settings, bells, speeds, watch history and the channels you follow without an account, in one file. Your YouTube sign-in and downloads are never in it.")
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { FilledTonalButton(onSave) { Text("Save a backup") }; TextButton(onOpen) { Text("Restore") } }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { QuietButton("Save a backup", onSave); QuietButton("Restore", onOpen) }
         said?.let { quiet(it) }
     } else {
         Text("Restore this backup?", style = MaterialTheme.typography.titleMedium)
         quiet(listOfNotNull("Settings", count(found.channels.size, "channel"), count(found.bells.on.size, "bell"), count(found.speeds.size, "speed"), count(found.history.size, "watched video")).joinToString(", ") + ". It replaces your settings and adds the rest to what's here.")
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Button({ onRestore(found) }) { Text("Restore") }; TextButton(onNo) { Text("Cancel") } }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { MainButton("Restore", { onRestore(found) }); QuietButton("Cancel", onNo) }
     }
 }

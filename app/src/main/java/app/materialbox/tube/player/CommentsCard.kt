@@ -18,13 +18,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ThumbUp
 import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -42,15 +39,19 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.materialbox.tube.data.Comment
 import app.materialbox.tube.data.Comments
 import app.materialbox.tube.ui.Face
+import app.materialbox.tube.ui.Open
+import app.materialbox.tube.ui.QuietButton
+import app.materialbox.tube.ui.Spinner
 import app.materialbox.tube.ui.WhenNearEnd
 import app.materialbox.tube.ui.bottomPadding
+import app.materialbox.tube.ui.glowColour
+import app.materialbox.tube.ui.veil
 
 /** See-through, so the glow behind the page shows in it. */
 @Composable
-internal fun watchSurface(): Color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f)
+internal fun watchSurface(): Color = veil(0.1f)
 
 /** Closed it shows the first comment. Open it takes all the room there is. */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun CommentsCard(comments: Comments, open: Boolean, onOpen: (Boolean) -> Unit, modifier: Modifier = Modifier) {
     val s by comments.state.collectAsStateWithLifecycle(); val turn by animateFloatAsState(if (open) 180f else 0f, label = "chevron")
@@ -74,7 +75,7 @@ internal fun CommentsCard(comments: Comments, open: Boolean, onOpen: (Boolean) -
                 LazyColumn(Modifier.fillMaxWidth().weight(1f), list, contentPadding = bottomPadding()) {
                     items(s.comments, { it.id ?: it.hashCode() }) { OneComment(it, comments) }
                     if (s.trouble != null) item("trouble") { Again(s.trouble!!, comments::more) }
-                    else if (s.loading) item("loading") { Box(Modifier.fillMaxWidth().padding(16.dp), Alignment.Center) { LoadingIndicator() } }
+                    else if (s.loading) item("loading") { Box(Modifier.fillMaxWidth().padding(16.dp), Alignment.Center) { Spinner() } }
                     else if (s.comments.isEmpty()) item("none") { Text("No comments yet", Modifier.padding(16.dp), MaterialTheme.colorScheme.onSurfaceVariant) }
                 }
             }
@@ -94,20 +95,19 @@ private fun OneComment(c: Comment, all: Comments, reply: Boolean = false) {
             Text(c.text, Modifier.fillMaxWidth().clickable(onClickLabel = if (whole) "Show less" else "Show more") { whole = !whole }, style = MaterialTheme.typography.bodyMedium, maxLines = if (whole) Int.MAX_VALUE else 5, overflow = TextOverflow.Ellipsis)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (!c.likes.isNullOrBlank() && c.likes != "0") Row(Modifier.padding(vertical = 6.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { Icon(Icons.Outlined.ThumbUp, "Likes", Modifier.size(14.dp), MaterialTheme.colorScheme.onSurfaceVariant); Text(c.likes, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                if (!reply && c.list != null) Text(if (answers) "Hide replies" else c.replies ?: "Replies", Modifier.clip(CircleShape).clickable { answers = !answers }.padding(horizontal = 8.dp, vertical = 6.dp), MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+                if (!reply && c.list != null) Text(if (answers) "Hide replies" else c.replies ?: "Replies", Modifier.clip(CircleShape).clickable { answers = !answers }.padding(horizontal = 8.dp, vertical = 6.dp), glowColour(), style = MaterialTheme.typography.labelLarge)
             }
             if (answers) all.repliesTo(c)?.let { Replies(it) }
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun Replies(all: Comments) {
     val s by all.state.collectAsStateWithLifecycle(); LaunchedEffect(all) { all.start() }
     for (r in s.comments) OneComment(r, all, reply = true)
-    if (s.trouble != null) Again(s.trouble!!, all::more) else if (s.loading) LoadingIndicator(Modifier.size(32.dp)) else if (s.more && s.comments.isNotEmpty()) TextButton(all::more) { Text("More replies") }
+    if (s.trouble != null) Again(s.trouble!!, all::more) else if (s.loading) Spinner(Modifier.size(32.dp)) else if (s.more && s.comments.isNotEmpty()) QuietButton("More replies", all::more)
 }
 
 @Composable
-private fun Again(trouble: String, onAgain: () -> Unit) = Column(Modifier.padding(horizontal = 16.dp)) { Text(trouble, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant); TextButton(onAgain) { Text("Try again") } }
+private fun Again(trouble: String, onAgain: () -> Unit) = Column(Modifier.padding(horizontal = 16.dp)) { Text(trouble, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant); QuietButton("Try again", onAgain) }

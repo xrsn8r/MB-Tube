@@ -1,13 +1,5 @@
 package app.materialbox.tube.ui
 
-import app.materialbox.tube.data.trouble
-import app.materialbox.tube.data.linkIn
-import app.materialbox.tube.data.Link
-import app.materialbox.tube.lineUpList
-import app.materialbox.tube.attempt
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.navigation.NavDestination
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -30,13 +22,16 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavDestination
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
@@ -44,8 +39,14 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
+import app.materialbox.tube.attempt
 import app.materialbox.tube.data.Channel
 import app.materialbox.tube.data.Item
+import app.materialbox.tube.data.Link
+import app.materialbox.tube.data.id
+import app.materialbox.tube.data.linkIn
+import app.materialbox.tube.data.trouble
+import app.materialbox.tube.lineUpList
 import app.materialbox.tube.player.MiniHeight
 import app.materialbox.tube.player.PlayerHost
 import dev.chrisbanes.haze.hazeSource
@@ -68,7 +69,9 @@ import kotlinx.serialization.Serializable
 internal val LocalBottomSpace = staticCompositionLocalOf<Dp> { 0.dp }
 
 @Composable
-fun AppRoot() = CompositionLocalProvider(LocalSheetBackdrop provides remember { SheetBackdrop() }) { Box(Modifier.fillMaxSize().sheetBackdrop().background(MaterialTheme.colorScheme.background)) { Pages() } }
+fun AppRoot() = CompositionLocalProvider(LocalSheetBackdrop provides remember { SheetBackdrop() }, LocalPageLight provides remember { PageLight() }) {
+    LocalPageLight.current?.let { FollowPicture(it) }
+    Box(Modifier.fillMaxSize().sheetBackdrop().background(MaterialTheme.colorScheme.background)) { Pages() } }
 
 /** Its place in the nav bar, or -1 for a page that's opened from one of those. */
 private fun tabOf(d: NavDestination) = when { d.hasRoute<HomeRoute>() -> 0; d.hasRoute<ShortsRoute>() -> 1; d.hasRoute<SubscriptionsRoute>() -> 2; d.hasRoute<YouRoute>() -> 3; d.hasRoute<SearchRoute>() -> 4; else -> -1 }
@@ -118,12 +121,12 @@ private fun BoxScope.Pages() {
                 nav, HomeRoute, enterTransition = slides.enter, exitTransition = slides.exit, popEnterTransition = slides.popEnter, popExitTransition = slides.popExit,
                 predictivePopEnterTransition = slides.swipeEnter, predictivePopExitTransition = slides.swipeExit,
             ) {
-                composable<HomeRoute> { Page(slides, "HomeRoute") { HomeScreen(play, onSettings = { nav.navigate(SettingsRoute) { launchSingleTop = true } }) } }
+                composable<HomeRoute> { Page(slides, "HomeRoute") { HomeScreen(play) } }
                 composable<ShortsRoute> { Page(slides, "ShortsRoute") { ShortsScreen(channel) } }
                 composable<SubscriptionsRoute> { Page(slides, "SubscriptionsRoute") { SubscriptionsScreen(play, channel, onAll = { nav.navigate(ChannelsRoute) { launchSingleTop = true } }) } }
                 composable<ChannelsRoute> { Page(slides, "ChannelsRoute") { ChannelsScreen(channel, onBack = { nav.popBackStack() }) } }
-                composable<SearchRoute> { Page(slides, "SearchRoute") { SearchScreen(play, channel) } }
-                composable<YouRoute> { Page(slides, "YouRoute") { YouScreen(play, onList = { title, id -> nav.navigate(ListRoute(title, id)) { launchSingleTop = true } }, onDownloads = { nav.navigate(DownloadsRoute) { launchSingleTop = true } }) } }
+                composable<SearchRoute> { Page(slides, "SearchRoute") { SearchScreen(play, channel) { list(it.label, it.asList) } } }
+                composable<YouRoute> { Page(slides, "YouRoute") { YouScreen(play, onList = { title, id -> nav.navigate(ListRoute(title, id)) { launchSingleTop = true } }, onDownloads = { nav.navigate(DownloadsRoute) { launchSingleTop = true } }, onSettings = { nav.navigate(SettingsRoute) { launchSingleTop = true } }) } }
                 composable<DownloadsRoute> { Page(slides, "DownloadsRoute") { DownloadsScreen(play, onBack = { nav.popBackStack() }) } }
                 composable<ListRoute> { e -> Page(slides, "ListRoute") { val r = e.toRoute<ListRoute>(); ListScreen(r.title, r.id, play, onBack = { nav.popBackStack() }) } }
                 composable<ChannelRoute> { e -> Page(slides, "ChannelRoute") { val r = e.toRoute<ChannelRoute>(); ChannelScreen(Channel(r.id, r.title, r.image), play, channel, onList = list, onBack = { nav.popBackStack() }) } }
@@ -134,7 +137,7 @@ private fun BoxScope.Pages() {
     if (barPart > 0f) FloatingNavBar(tab, { to ->
         focus.clearFocus(); go(to)
     }, haze, Modifier.align(Alignment.BottomCenter).graphicsLayer { translationY = (1f - barPart) * 160.dp.toPx() }, compact, if (last == ShortsTab && !choices.shorts) 0 else last, onExpand = { small = false }, shorts = choices.shorts)
-    if (open) PlayerHost(container.playing, container.prefs, container.subscriptions, signedIn = container.accounts.me.collectAsStateWithLifecycle().value != null, miniSide = if (compact) NavBarCompactInset else 12.dp, miniBottom = 12.dp + (if (compact) 0.dp else bar) + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(), behind = haze, onChannel = channel)
+    if (open) PlayerHost(container.playing, container.prefs, container.subscriptions, signedIn = container.accounts.me.collectAsStateWithLifecycle().value != null, miniSide = if (compact) NavBarCompactInset else 16.dp, narrow = compact, miniBottom = (if (compact) 10.dp else 8.dp + bar) + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(), behind = haze, onChannel = channel)
     }
     menu?.let { ItemMenu(it, channel) { menu = null } }
 }

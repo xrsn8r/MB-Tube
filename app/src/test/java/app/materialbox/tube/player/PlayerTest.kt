@@ -16,11 +16,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
@@ -90,7 +88,9 @@ class PlayerTest {
     private fun settle() { rule.mainClock.advanceTimeBy(1_500); rule.waitForIdle() }
     private fun drag(from: Offset, to: Offset, ms: Long = 250) { rule.onRoot().performTouchInput { swipe(Offset(width * from.x, height * from.y), Offset(width * to.x, height * to.y), ms) }; settle() }
     private fun tap(x: Float, y: Float) { rule.onRoot().performTouchInput { click(Offset(width * x, height * y)) }; settle() }
-    private fun small() = rule.onAllNodesWithContentDescription("Close player").fetchSemanticsNodes().isNotEmpty()
+    /** The small player's words, which can be closed without a swipe too. */
+    private val bar = androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.CustomActions)
+    private fun small() = rule.onAllNodes(bar).fetchSemanticsNodes().isNotEmpty()
 
     @Test fun opensAboveItsPageAndSaysWhatIsWrong() {
         show()
@@ -123,7 +123,7 @@ class PlayerTest {
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; settle()
         rule.onNodeWithContentDescription("More").assertExists(); assertFalse(small())
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; settle(); assertTrue(small())
-        rule.onNodeWithContentDescription("Close player").performClick(); settle(); assertNull(playing.state.value.item)
+        rule.runOnUiThread { rule.onNode(bar).fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsActions.CustomActions].single().action() }; settle(); assertNull(playing.state.value.item)
     }
 
     @Test fun aSlowSwipeUpIsEnoughButASmallOneIsnt() {

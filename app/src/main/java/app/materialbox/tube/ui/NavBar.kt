@@ -1,7 +1,5 @@
 package app.materialbox.tube.ui
 
-import androidx.compose.material.icons.rounded.Bolt
-import androidx.compose.material.icons.outlined.Bolt
 import android.os.Build
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -26,9 +24,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountCircle
+import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Subscriptions
 import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Subscriptions
@@ -61,11 +61,14 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import app.materialbox.tube.data.Subscriptions
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.blur.hazeBlur
 import dev.chrisbanes.haze.blur.materials.HazeMaterials
 import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 internal data class NavBarItem(val label: String, val icon: ImageVector, val selectedIcon: ImageVector)
@@ -97,30 +100,34 @@ internal fun FloatingNavBar(selected: Int, onSelect: (Int) -> Unit, haze: HazeSt
                 if (p < 1f) SwipeablePill(shown.map { Tabs[it] }, shown.indexOf(selected), { onSelect(shown[it]) }, haze, Modifier.fillMaxWidth().graphicsLayer { alpha = (1f - p * 2f).coerceIn(0f, 1f) })
                 if (p > 0f) {
                     val open = Tabs.getOrNull(selected)
-                    RoundButton(if (open != null) "Show tabs" else Tabs[last].label, open?.selectedIcon ?: Tabs[last].icon, open != null, haze, Modifier.fillMaxWidth().graphicsLayer { alpha = (p * 2f - 1f).coerceIn(0f, 1f) }) { if (open != null) onExpand() else onSelect(last) }
+                    BarButton(if (open != null) "Show tabs" else Tabs[last].label, open?.selectedIcon ?: Tabs[last].icon, open != null, haze, Modifier.fillMaxWidth().graphicsLayer { alpha = (p * 2f - 1f).coerceIn(0f, 1f) }) { if (open != null) onExpand() else onSelect(last) }
                 }
             }
-            RoundButton("Search", Icons.Rounded.Search, selected == Tabs.size, haze, Modifier.width(NavBarControlHeight)) { onSelect(Tabs.size) }
+            BarButton("Search", Icons.Rounded.Search, selected == Tabs.size, haze, Modifier.width(NavBarControlHeight)) { onSelect(Tabs.size) }
         }
     }
 }
 
 @Composable
-private fun RoundButton(label: String, icon: ImageVector, on: Boolean, haze: HazeState, modifier: Modifier, onClick: () -> Unit) {
-    val back by animateColorAsState(if (on) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent, MaterialTheme.motionScheme.defaultEffectsSpec(), label = "back")
+private fun BarButton(label: String, icon: ImageVector, on: Boolean, haze: HazeState, modifier: Modifier, onClick: () -> Unit) {
+    val back by animateColorAsState(if (on) veil(0.18f) else Color.Transparent, MaterialTheme.motionScheme.defaultEffectsSpec(), label = "back")
     Box(
         modifier.height(NavBarControlHeight).frosted(haze).padding(6.dp).clip(CircleShape).background(back).clickable(role = Role.Tab, onClick = onClick).semantics { contentDescription = label; selected = on },
         Alignment.Center,
-    ) { Icon(icon, null, tint = if (on) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant) }
+    ) { Icon(icon, null, tint = if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant) }
 }
 
-/** Glass on Android 16 and later, a see-through surface before that and in Battery Saver. */
+/** Glass in the page's colour on Android 16 and later, a see-through surface before that and in Battery Saver. */
 @Composable
 private fun Modifier.frosted(haze: HazeState): Modifier {
-    val tint = glassTint(); val base = clip(CircleShape)
+    val tint by animateColorAsState(barTint(LocalPageLight.current), MaterialTheme.motionScheme.slowEffectsSpec(), label = "tint"); val base = clip(CircleShape)
     return (if (Build.VERSION.SDK_INT >= 36 && !rememberPowerSave()) base.hazeBlur(HazeInput.Sources(haze), HazeMaterials.thin(tint)) else base.background(tint.copy(alpha = 0.94f)))
-        .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.22f), CircleShape)
+        .border(1.dp, veil(0.16f), CircleShape)
 }
+
+/** The colour of what floats over a page. */
+@Composable
+internal fun barTint(light: PageLight?): Color = light?.tones?.lit ?: glassTint()
 
 /**
  * The tab pill. One highlight slides between tabs. Dragging along the pill makes the highlight
@@ -200,13 +207,13 @@ private fun SwipeablePill(
                 .fillMaxHeight()
                 .graphicsLayer { alpha = indicatorAlpha }
                 .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.secondaryContainer)
+                .background(veil(0.18f))
         )
         Row(Modifier.fillMaxSize()) {
             items.forEachIndexed { index, item ->
                 val active = index == shown
                 val tint by animateColorAsState(
-                    if (active) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                    if (active) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                     MaterialTheme.motionScheme.fastEffectsSpec(),
                     label = "tint",
                 )

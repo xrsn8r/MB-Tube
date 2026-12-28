@@ -1,6 +1,7 @@
 package app.materialbox.tube.player
 
-import app.materialbox.tube.ui.name
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -52,7 +54,6 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -86,12 +87,22 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 import app.materialbox.tube.data.Chapter
 import app.materialbox.tube.data.Item
 import app.materialbox.tube.data.Part
 import app.materialbox.tube.data.Segment
+import app.materialbox.tube.ui.LocalDarkTheme
+import app.materialbox.tube.ui.LocalPageLight
+import app.materialbox.tube.ui.MainButton
+import app.materialbox.tube.ui.QuietButton
+import app.materialbox.tube.ui.barTint
 import app.materialbox.tube.ui.clock
+import app.materialbox.tube.ui.glowColour
+import app.materialbox.tube.ui.name
+import app.materialbox.tube.ui.timeLeft
+import app.materialbox.tube.ui.veil
 import coil3.compose.AsyncImage
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazeState
@@ -134,7 +145,7 @@ internal fun Controls(s: PlayState, at: Long, haze: HazeState, /** The smaller p
             Row(Modifier.height(if (compact) 40.dp else 48.dp).glass(haze, CircleShape).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 val size = Modifier.size(if (compact) 36.dp else 44.dp); val icon = Modifier.size(if (compact) 20.dp else 24.dp)
                 if (s.offer.audio.size > 1) IconButton({ on.open(Sheet.AUDIO) }, size) { Icon(Icons.Rounded.RecordVoiceOver, "Spoken language", icon, Color.White) }
-                if (s.offer.subtitles.isNotEmpty()) IconButton({ on.open(Sheet.SUBTITLES) }, size) { Icon(Icons.Rounded.ClosedCaption, if (subtitlesOn) "Subtitles, on" else "Subtitles", icon, if (subtitlesOn) MaterialTheme.colorScheme.primary else Color.White) }
+                if (s.offer.subtitles.isNotEmpty()) IconButton({ on.open(Sheet.SUBTITLES) }, size) { Icon(Icons.Rounded.ClosedCaption, if (subtitlesOn) "Subtitles, on" else "Subtitles", icon, if (subtitlesOn) (if (LocalDarkTheme.current) glowColour() else MaterialTheme.colorScheme.inversePrimary) else Color.White) }
                 if (s.speed != 1f) PillText(speedName(s.speed), "Speed") { on.open(Sheet.SPEED) } else IconButton({ on.open(Sheet.SPEED) }, size) { Icon(Icons.Rounded.Speed, "Speed", icon, Color.White) }
                 if (s.offer.sizes.isNotEmpty()) PillText((s.offer.showing ?: s.size)?.let(::sizeName) ?: "Auto", "Quality") { on.open(Sheet.QUALITY) }
             }
@@ -222,31 +233,31 @@ internal fun SkipButton(segment: Segment?, large: Boolean, haze: HazeState, onSk
 /** What comes next, once the video is over. */
 @Composable
 internal fun NextCard(next: Item, countdown: Int, onPlay: () -> Unit, onStay: () -> Unit, modifier: Modifier = Modifier) =
-    Surface(modifier, MaterialTheme.shapes.large, MaterialTheme.colorScheme.surfaceContainerHigh) {
+    Surface(modifier, MaterialTheme.shapes.large, barTint(LocalPageLight.current), MaterialTheme.colorScheme.onSurface) {
         Column(Modifier.padding(16.dp), Arrangement.spacedBy(12.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                AsyncImage(next.image, null, Modifier.width(112.dp).aspectRatio(16f / 9).clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.surfaceContainerHighest), contentScale = ContentScale.Crop)
+                AsyncImage(next.image, null, Modifier.width(112.dp).aspectRatio(16f / 9).clip(MaterialTheme.shapes.medium).background(veil(0.08f)), contentScale = ContentScale.Crop)
                 Column(Modifier.weight(1f)) {
-                    Text("Up next", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    Text("Up next", style = MaterialTheme.typography.labelMedium, color = glowColour())
                     Text(next.name(), style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Button(onPlay, Modifier.weight(1f)) { Text("Play in $countdown") }; TextButton(onStay) { Text("Cancel") } }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { MainButton("Play in $countdown", onPlay, Modifier.weight(1f)); QuietButton("Cancel", onStay) }
         }
     }
 
 /** The words and buttons beside the small picture at the bottom of the app, fading in as it shrinks. */
 @Composable
-internal fun BoxScope.MiniBar(s: PlayState, at: Long, /** 0 above the page, 1 when small. */ progress: Float, videoWidth: Dp, onToggle: () -> Unit, /** Null when there is no room for the button; a swipe closes it too. */ onClose: (() -> Unit)?) = CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
-    Row(Modifier.fillMaxSize().padding(start = videoWidth + 12.dp, end = 4.dp).graphicsLayer { alpha = ((progress - 0.5f) * 2f).coerceIn(0f, 1f) }, verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
+internal fun BoxScope.MiniBar(s: PlayState, at: Long, /** 0 above the page, 1 when small. */ progress: Float, videoWidth: Dp, onToggle: () -> Unit, /** Null when there's nothing next. */ onNext: (() -> Unit)?, /** Between the round buttons there's only room for play. */ narrow: Boolean = false, onClose: () -> Unit) = CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+    Row(Modifier.fillMaxSize().semantics { customActions = listOf(CustomAccessibilityAction("Close player") { onClose(); true }) }.padding(start = videoWidth + MiniInset + 12.dp, end = 6.dp).graphicsLayer { alpha = ((progress - 0.5f) * 2f).coerceIn(0f, 1f) }, verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(bottom = 4.dp)) {
             Text(s.name(), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            (s.about?.author ?: s.video?.author)?.let { Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            listOfNotNull(timeLeft(s.lengthMs - at).takeIf { !s.live && s.lengthMs > 0 }, s.about?.author ?: s.video?.author).joinToString(" \u00b7 ").takeIf { it.isNotEmpty() }?.let { Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
         IconButton(onToggle) { Icon(if (s.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (s.playing) "Pause" else "Play") }
-        if (onClose != null) IconButton(onClose) { Icon(Icons.Rounded.Close, "Close player") }
+        if (!narrow) { if (onNext != null) IconButton(onNext) { Icon(Icons.Rounded.SkipNext, "Next") } else IconButton(onClose) { Icon(Icons.Rounded.Close, "Close player") } }
     }
-    if (s.lengthMs > 0) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth((at.toFloat() / s.lengthMs).coerceIn(0f, 1f)).height(2.dp).graphicsLayer { alpha = progress }.background(MaterialTheme.colorScheme.primary))
+    if (s.lengthMs > 0) Box(Modifier.align(Alignment.BottomStart).padding(start = videoWidth + MiniInset + 12.dp, end = 20.dp, bottom = 6.dp).fillMaxWidth().height(3.dp).graphicsLayer { alpha = progress }.background(veil(0.16f), CircleShape)) { Box(Modifier.fillMaxWidth((at.toFloat() / s.lengthMs).coerceIn(0f, 1f)).fillMaxHeight().background(glowColour(), CircleShape)) }
 }
 
 internal fun speedName(x: Float) = (if (x % 1f == 0f) x.toInt().toString() else x.toString()) + "×"

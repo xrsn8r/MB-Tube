@@ -4,16 +4,18 @@ YouTube for Android in the MaterialBox style.
 
 - **Home:** "For you" is made on the phone, from what YouTube suggests next to videos you watched and new ones from your channels. Gaming, News, Sports and Live come from YouTube.
 - **Your account:** sign in with a code on YouTube's own page, so the app never sees a password. That brings your recommendations, subscriptions, playlists and history, and lets you like and save videos. It's optional.
-- **Subscriptions:** follow channels without an account too. They stay on the phone, and can be brought over from Google Takeout or NewPipe. New videos are marked with a dot, and can be narrowed to today, Shorts or live ones.
+- **Subscriptions:** follow channels without an account too. They stay on the phone, and can be brought over from Google Takeout or NewPipe. They're listed by day, with a ring around channels that have something new, and can be narrowed to today, Shorts or live ones.
 - **Shorts:** a tab of their own, swiped up and down. What comes next is based on those you liked or watched to the end, also without an account. Don't want them? One switch hides them everywhere but in search and on channel pages.
 - **Queue:** press and hold a video, or tap its three dots, to play it next or add it to the queue. Playlists play from start to end.
 - **Links:** YouTube links from other apps can open here, once Android's settings allow it. Sharing a link to MB Tube always works.
 - **Comments:** read them and their replies right under the video, while it keeps playing.
+- **Lit by what you watch:** every page takes the colour of its first video, and the player that of the one playing.
+- **You:** carry on with the video you were in the middle of, with your playlists and the history by day.
 - **Your look:** follow the system, or stay light or dark, with a pure black background for OLED screens.
 - **Player:** swipe down for a small player, up for fullscreen, sideways to seek. Double tap jumps 10 seconds, holding plays at double speed, and the sides of a fullscreen video change brightness and volume.
 - **Channels:** a page for each with its banner, links and everything it made: videos, Shorts, live streams, playlists and posts, newest, most watched or oldest first, and a search of its own.
 - **Outside the app:** a small window or just the sound, with controls in the notification. The headphones button in the small window goes on with only the sound.
-- **Downloads:** save videos in the size you pick and watch them without a connection, subtitles included. They wait for Wi-Fi unless you say otherwise.
+- **Downloads:** save videos in the size you pick and watch them without a connection, subtitles included. They wait for Wi-Fi unless you say otherwise, can be paused, and the ones you've watched can be cleared at once.
 - **SponsorBlock:** skips the parts you choose, or offers a button.
 - **New videos:** a notification when a channel has one, for all channels or those whose bell you turn on. It looks about once an hour.
 - **Wi-Fi and mobile data:** a picture size for each. It only goes lower when the connection can't keep up.
@@ -39,6 +41,8 @@ An app update is still needed when the player itself has to change, or when Smar
 - `app/`: the app. `core/CoreStore.kt` decides which core to use, `player/Playing.kt` is the one player, and `player/PlayerHost.kt` shows it over the app.
 
 Clone with `git clone --recurse-submodules`. How to release: [RELEASING.md](RELEASING.md).
+
+How it should look: [docs/DESIGN.md](docs/DESIGN.md). `LookTest` draws every page; with `MB_SHOTS` set to a folder the pictures are kept, and with `MB_ART` it uses the photos in that one.
 
 `PlaybackTest` plays a made-up clip on a real Android, since YouTube turns GitHub's computers away.
 

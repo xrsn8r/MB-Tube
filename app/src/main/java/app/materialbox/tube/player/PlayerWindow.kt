@@ -87,7 +87,8 @@ internal fun PlayerWindow(activity: ComponentActivity, motion: PlayerMotion, kee
         } else {
             activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT
             insets.show(WindowInsetsCompat.Type.systemBars())
-            insets.isAppearanceLightStatusBars = false
+            // The page goes on behind them, in its own light or dark colour.
+            insets.isAppearanceLightStatusBars = windowBase.second
             val unlock = {
                 // Back to following the sensor (and the user's rotation lock).
                 activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_FULL_USER

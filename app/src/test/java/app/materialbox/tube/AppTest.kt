@@ -126,7 +126,7 @@ class AppTest {
         System.getenv("MB_SHOTS")?.let { dir -> java.io.File(dir, "tube-app.png").outputStream().use { o -> rule.onRoot().captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, o) } }
         // The tab keeps the channel's page; going back leads home.
         rule.onNodeWithContentDescription("Home").performClick(); wait("Video popular news")
-        rule.onNodeWithText("Sports").performClick(); wait("Video popular sports"); rule.onNodeWithContentDescription("Settings").performClick(); wait("SponsorBlock")
+        rule.onNodeWithContentDescription("Topics").performClick(); wait("Sports"); rule.onNodeWithText("Sports").performClick(); wait("Video popular sports"); rule.onNodeWithContentDescription("You").performClick(); waitFor("Settings"); rule.onNodeWithContentDescription("Settings").performClick(); wait("SponsorBlock")
         assertTrue(rule.onAllNodes(hasContentDescription("Search")).fetchSemanticsNodes().isEmpty())
     }
 
@@ -138,15 +138,15 @@ class AppTest {
         rule.setContent { val d = androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner.current!!.navigationEventDispatcher; androidx.compose.runtime.LaunchedEffect(Unit) { d.addInput(back) }
             CompositionLocalProvider(LocalAppContainer provides container) { TubeTheme(pureBlack = true) { AppRoot() } } }
         wait("Video popular news")
-        fun half(name: String, go: () -> Unit, there: String) {
+        fun half(name: String, go: () -> Unit, there: String, under: String = "Video popular news", tab: String = "Home") {
             go(); wait(there); rule.waitForIdle()
             rule.runOnUiThread { back.backStarted(androidx.navigationevent.NavigationEvent(edge, 0f)) }; rule.waitForIdle()
             rule.runOnUiThread { back.backProgressed(androidx.navigationevent.NavigationEvent(edge, 0.5f)) }; rule.waitForIdle(); shoot(name)
-            rule.onNodeWithText("Video popular news").assertExists(); rule.onNodeWithText(there).assertExists()
-            rule.runOnUiThread { back.backCompleted() }; rule.waitForIdle(); rule.waitUntilDoesNotExist(hasText(there), 5_000); rule.onNodeWithContentDescription("Home").assertIsSelected()
+            rule.onNodeWithText(under).assertExists(); rule.onNodeWithText(there).assertExists()
+            rule.runOnUiThread { back.backCompleted() }; rule.waitForIdle(); rule.waitUntilDoesNotExist(hasText(there), 5_000); rule.onNodeWithContentDescription(tab).assertIsSelected()
         }
         half("back-you", { rule.onNodeWithContentDescription("You").performClick() }, "Sign in to YouTube")
-        half("back-settings", { rule.onNodeWithContentDescription("Settings").performClick() }, "SponsorBlock")
+        rule.onNodeWithContentDescription("You").performClick(); waitFor("Settings"); half("back-settings", { rule.onNodeWithContentDescription("Settings").performClick() }, "SponsorBlock", "Sign in to YouTube", "You")
     }
 
     /** Without Shorts there's no tab for them, the tabs after it still work, and a link to one plays like any video. */
@@ -203,7 +203,7 @@ class AppTest {
     @Test fun linesUpFromAnyList() {
         rule.setContent { CompositionLocalProvider(LocalAppContainer provides container) { TubeTheme { AppRoot() } } }
         wait("Video popular news"); rule.runOnUiThread { container.playing.open(Item("first", title = "First")); container.playing.addToQueue(Item("second", title = "Second")) }
-        waitFor("Minimise"); rule.onAllNodes(hasContentDescription("Minimise"))[0].performClick(); waitFor("Close player")
+        waitFor("Minimise"); rule.onAllNodes(hasContentDescription("Minimise"))[0].performClick(); waitFor("Next")
         rule.onNodeWithContentDescription("More for Video popular news").performClick(); wait("Play next"); sheet("menu"); rule.onNodeWithText("Play next").performClick()
         assertEquals(listOf("popular news", "second"), container.playing.queue.value.map { it.video })
         rule.runOnUiThread { container.playing.open(Item("third", title = "Third")) }; waitFor("More"); shoot("watch-queue"); rule.onNodeWithContentDescription("More").performClick(); wait("Sleep timer"); sheet("more")
@@ -222,7 +222,7 @@ class AppTest {
         rule.onNodeWithText("Watch later").performClick(); wait("Video kept"); rule.onNodeWithContentDescription("Back").performClick()
         rule.onNodeWithContentDescription("Home").performClick(); wait("Video for Alex"); rule.onNodeWithText("Video for Alex").performClick()
         waitFor("Like"); rule.onNodeWithContentDescription("Like").performClick(); waitFor("Liked"); shoot("watch-in")
-        rule.onNodeWithContentDescription("More").performClick(); wait("Save to playlist"); rule.onNodeWithText("Save to playlist").performClick(); wait("Save to"); rule.onNodeWithText("Watch later").performClick()
+        rule.onNodeWithText("Save").performClick(); wait("Save to"); rule.onNodeWithText("Watch later").performClick()
         rule.waitUntil(5_000) { synchronized(told) { told.size == 2 } }
         assertEquals("""like {"id":"for Alex","to":1,"from":0}""", told[0]); assertEquals("""save {"id":"for Alex","list":"WL","on":true}""", told[1])
         rule.runOnIdle { container.accounts.signOut() }

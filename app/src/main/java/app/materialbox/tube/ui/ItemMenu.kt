@@ -8,7 +8,6 @@ import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,7 +29,6 @@ import app.materialbox.tube.player.SaveSheet
 /** Opens what can be done with a video in a list. */
 internal val LocalItemMenu = staticCompositionLocalOf<(Item) -> Unit> { {} }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ItemMenu(v: Item, onChannel: (Channel) -> Unit, onDone: () -> Unit) {
     val app = LocalAppContainer.current; val context = LocalContext.current; val me by app.accounts.me.collectAsStateWithLifecycle(); var saving by remember(v) { mutableStateOf(false) }

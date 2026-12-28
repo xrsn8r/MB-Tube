@@ -8,12 +8,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.add
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -27,11 +24,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.materialbox.tube.data.About
 import app.materialbox.tube.data.Download
 import app.materialbox.tube.data.Downloads
+import app.materialbox.tube.data.YouTube
 import app.materialbox.tube.data.bytesName
 import app.materialbox.tube.ui.GlassSheet
+import app.materialbox.tube.ui.MainButton
+import app.materialbox.tube.ui.QuietButton
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** How much of it there is, or null when that isn't known yet. */
@@ -41,6 +44,7 @@ internal fun Download.part(got: Long?): Float? = if (done) 1f else if (got == nu
 internal fun Download.status(got: Long?, waiting: Boolean, first: Boolean): String = when {
     done -> "${sizeName(size)} \u00b7 ${bytesName(bytes)}"
     trouble != null -> trouble
+    paused -> "Paused"
     waiting -> "Waiting for a connection"
     !first -> "Waiting its turn"
     got == null || bytes <= 0 -> "Starting\u2026"
@@ -52,11 +56,10 @@ internal fun Download.status(got: Long?, waiting: Boolean, first: Boolean): Stri
 internal fun downloadLabel(downloads: Downloads, id: String?): String {
     val all by downloads.all.collectAsStateWithLifecycle(); val got by downloads.got.collectAsStateWithLifecycle()
     val d = all.firstOrNull { it.id == id } ?: return "Download"
-    return if (d.done) "Downloaded" else if (d.trouble != null) "Download failed" else d.part(got[d.id])?.let { "${(it * 100).toInt()}%" } ?: "Waiting"
+    return if (d.done) "Downloaded" else if (d.trouble != null) "Download failed" else if (d.paused) "Paused" else d.part(got[d.id])?.let { "${(it * 100).toInt()}%" } ?: "Waiting"
 }
 
 /** The sizes to save the open video in or, once it's saved or on its way, how that's going. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun DownloadSheet(s: PlayState, downloads: Downloads, onDismiss: () -> Unit) {
     val item = s.item ?: return; val context = LocalContext.current
@@ -80,19 +83,18 @@ internal fun DownloadSheet(s: PlayState, downloads: Downloads, onDismiss: () -> 
 }
 
 /** A video that's saved or on its way, and the way to remove it. */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun SavedSheet(d: Download, downloads: Downloads, onDismiss: () -> Unit) {
     val got by downloads.got.collectAsStateWithLifecycle(); val waiting by downloads.waiting.collectAsStateWithLifecycle(); val all by downloads.all.collectAsStateWithLifecycle()
-    val first = remember(all) { all.lastOrNull { !it.done && it.trouble == null }?.id }
+    val first = remember(all) { all.lastOrNull { it.going }?.id }
     GlassSheet(onDismiss) {
         Column(Modifier.padding(horizontal = 24.dp).padding(top = 8.dp, bottom = 24.dp), Arrangement.spacedBy(12.dp)) {
             Text(d.item.title, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(d.status(got[d.id], waiting, d.id == first).let { if (d.done) "On this phone \u00b7 $it" else it }, color = if (d.trouble != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
             if (!d.done && d.trouble == null) d.part(got[d.id])?.let { p -> LinearWavyProgressIndicator({ p }, Modifier.fillMaxWidth()) }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (d.trouble != null) Button({ downloads.again(d.id) }) { Text("Try again") }
-                FilledTonalButton({ onDismiss(); downloads.remove(d.id) }) { Text(if (d.done) "Remove download" else "Stop and remove") }
+                if (d.trouble != null) MainButton("Try again", { downloads.again(d.id) })
+                QuietButton(if (d.done) "Remove download" else "Stop and remove", { onDismiss(); downloads.remove(d.id) })
             }
         }
     }

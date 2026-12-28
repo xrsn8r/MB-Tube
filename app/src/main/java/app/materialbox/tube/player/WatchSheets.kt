@@ -1,6 +1,5 @@
 package app.materialbox.tube.player
 
-import app.materialbox.tube.ui.name
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,19 +18,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.automirrored.rounded.ViewList
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -46,11 +41,14 @@ import app.materialbox.tube.data.About
 import app.materialbox.tube.data.Item
 import app.materialbox.tube.data.day
 import app.materialbox.tube.data.line
+import app.materialbox.tube.ui.QuietButton
 import app.materialbox.tube.ui.Thumbnail
+import app.materialbox.tube.ui.name
 import app.materialbox.tube.ui.number
 import app.materialbox.tube.ui.rememberReorder
 import java.text.DateFormat
 import java.util.Date
+import kotlinx.coroutines.flow.map
 
 /** One thing to do in a sheet. */
 @Composable
@@ -68,9 +66,7 @@ internal fun Sleep?.told(): String? = this?.let { s -> s.until?.let { "At " + Da
 
 /** What else can be done with the open video. */
 @Composable
-internal fun MoreMenu(s: PlayState, signedIn: Boolean, download: String, queued: Int, sleep: Sleep?, onSheet: (Sheet) -> Unit) = Column(Modifier.padding(bottom = 16.dp)) {
-    if (!s.live) MenuRow(if (download == "Downloaded") Icons.Rounded.DownloadDone else Icons.Rounded.Download, download) { onSheet(Sheet.DOWNLOAD) }
-    if (signedIn) MenuRow(Icons.AutoMirrored.Rounded.PlaylistAdd, "Save to playlist") { onSheet(Sheet.SAVE) }
+internal fun MoreMenu(s: PlayState, queued: Int, sleep: Sleep?, onSheet: (Sheet) -> Unit) = Column(Modifier.padding(bottom = 16.dp)) {
     if (s.about?.chapters?.isNotEmpty() == true) MenuRow(Icons.AutoMirrored.Rounded.ViewList, "Chapters") { onSheet(Sheet.CHAPTERS) }
     MenuRow(Icons.AutoMirrored.Rounded.PlaylistPlay, "Queue", if (queued > 0) "$queued" else null) { onSheet(Sheet.QUEUE) }
     MenuRow(Icons.Rounded.Bedtime, "Sleep timer", sleep.told()) { onSheet(Sheet.SLEEP) }
@@ -94,7 +90,7 @@ internal fun Details(a: About, title: String, dislikes: String? = null) = Column
 internal fun QueueList(queue: List<Item>, onPlay: (String) -> Unit, onMove: (String, Int) -> Unit, onRemove: (String) -> Unit, onClear: () -> Unit) = Column(Modifier.heightIn(min = 220.dp)) {
     Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("Queue", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-        if (queue.isNotEmpty()) TextButton(onClear) { Text("Clear") }
+        if (queue.isNotEmpty()) QuietButton("Clear", onClear)
     }
     if (queue.isEmpty()) Text("Nothing yet. Press and hold a video, or tap the three dots under it, to play it next or add it here.", Modifier.padding(horizontal = 24.dp, vertical = 8.dp), MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
     val list = rememberLazyListState(); val byId = queue.associateBy { it.video!! }

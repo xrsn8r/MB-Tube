@@ -1,11 +1,17 @@
 package app.materialbox.tube.data
 
-import java.util.Locale
-import java.time.format.DateTimeFormatter
-import java.time.ZoneOffset
-import java.time.LocalDate
+import android.provider.Settings
+import androidx.media3.common.C
 import app.materialbox.tube.core.Core
 import app.materialbox.tube.core.CoreTrouble
+import app.materialbox.tube.ui.Playlist
+import app.materialbox.tube.ui.You
+import java.time.LocalDate
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
 import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
@@ -25,6 +31,7 @@ data class Item(
     /** How to open a followed channel when YouTube doesn't say which one it is. */
     val key: String? = null, /** A followed channel with something new. */ val fresh: Boolean = false,
     val post: Post? = null,
+    /** When it was watched here. */ val seen: Long? = null,
 )
 
 /** [list] is there when it goes on. */

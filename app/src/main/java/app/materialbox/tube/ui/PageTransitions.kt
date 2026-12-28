@@ -1,6 +1,5 @@
 package app.materialbox.tube.ui
 
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.animation.AnimatedContentScope
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.EnterExitState
@@ -23,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -148,7 +148,7 @@ internal fun AnimatedContentScope.Page(slides: PageSlides, tab: String? = null, 
             .background(MaterialTheme.colorScheme.background)
     ) {
         // Its own room at the bottom, so nothing shifts while two pages are seen.
-        CompositionLocalProvider(LocalBottomSpace provides LocalBottomSpace.current + if (tab != null) NavBarSpace else 0.dp, content = content)
+        CompositionLocalProvider(LocalPageShown provides (transition.targetState == EnterExitState.Visible), LocalBottomSpace provides LocalBottomSpace.current + if (tab != null) NavBarSpace else 0.dp, content = content)
         // A hairline so the moving page stands out on dark, plain screens.
         if (corner > 0.dp) Box(Modifier.fillMaxSize().border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f), shape))
     }

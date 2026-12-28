@@ -1,18 +1,14 @@
 package app.materialbox.tube.ui
 
-import app.materialbox.tube.data.NewVideos
-import androidx.compose.material.icons.rounded.NotificationsNone
-import androidx.compose.material.icons.rounded.NotificationsActive
-import androidx.compose.material3.OutlinedIconToggleButton
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -30,17 +26,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.Verified
-import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
@@ -63,27 +56,33 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.materialbox.tube.AppContainer
+import app.materialbox.tube.attempt
+import app.materialbox.tube.data.About
 import app.materialbox.tube.data.Channel
 import app.materialbox.tube.data.Group
 import app.materialbox.tube.data.Item
+import app.materialbox.tube.data.NewVideos
 import app.materialbox.tube.data.Prefs
 import app.materialbox.tube.data.Profile
 import app.materialbox.tube.data.ProfileAbout
 import app.materialbox.tube.data.ProfilePage
 import app.materialbox.tube.data.Subscriptions
-import app.materialbox.tube.attempt
 import app.materialbox.tube.data.playable
 import app.materialbox.tube.data.trouble
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -187,75 +186,70 @@ fun ChannelScreen(channel: Channel, onVideo: (Item) -> Unit, onChannel: (Channel
     val whole = channel.copy(id = s.id ?: channel.id, title = s.profile?.title ?: channel.title, image = s.profile?.image ?: channel.image)
     val choices by container.prefs.choices.collectAsStateWithLifecycle(); val bells by container.bells.state.collectAsStateWithLifecycle()
     val rings = NewVideos.rings(choices.notify, bells, whole.id); val notifying = rememberNotifying()
-    ChannelPage(whole, s, following.any { it.id == whole.id }, watched, ChannelDo({ container.subscriptions.toggle(whole) }, { notifying { container.newVideos.ring(whole.id, !rings) } }, model::tab, model::order, model::more, model::again, model::about, model::seek, Open(onVideo, onChannel, onList), onBack), rings)
+    ChannelPage(whole, s, following.any { it.id == whole.id }, watched, ChannelDo({ container.subscriptions.toggle(whole) }, { notifying { container.newVideos.ring(whole.id, !rings) } }, model::tab, model::order, model::more, model::again, model::about, model::seek, Open(onVideo, onChannel, onList, container.playing::playAll), onBack), rings)
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
+/** Its banner melts into a page of its colour. */
 @Composable
 internal fun ChannelPage(channel: Channel, s: ChannelState, following: Boolean, watched: Map<String, Prefs.Place>, on: ChannelDo, /** New videos are told about. */ rings: Boolean = false) {
-    val list = rememberLazyListState(); var reading by rememberSaveable { mutableStateOf(false) }
+    val list = rememberLazyListState(); val finds = rememberLazyListState(); var reading by rememberSaveable { mutableStateOf(false) }
     // Once its name and tabs have scrolled away, they stay at the top.
     val past by remember { derivedStateOf { list.firstVisibleItemIndex >= 1 } }
-    val tabs = s.profile?.tabs.orEmpty(); val room = remember { arrayOf(0.dp) }
-    LaunchedEffect(s.tab, s.sought != null) { if (list.firstVisibleItemIndex > 1) list.scrollToItem(1) }
+    val tabs = s.profile?.tabs.orEmpty(); val seeking = s.sought != null; val banner = s.profile?.banner
+    LitBy(banner ?: channel.image)
+    LaunchedEffect(s.tab, seeking) { if (list.firstVisibleItemIndex > 1) list.scrollToItem(1) }
     GlassPage({
-        if (s.sought != null) Seek(s.sought, channel.title, on.onSeek) else Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 8.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
-            IconButton(on.onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
-            Box(Modifier.weight(1f)) { androidx.compose.animation.AnimatedVisibility(past, enter = fadeIn(), exit = fadeOut()) { Text(channel.title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis) } }
-            if (s.profile?.search != null) IconButton({ on.onSeek("") }) { Icon(Icons.Rounded.Search, "Search this channel") }
+        if (s.sought != null) Seek(s.sought, channel.title, on.onSeek) else PageHead(channel.title, on.onBack, named = past, over = !past && banner != null) {
+            if (s.profile?.search != null) RoundButton(Icons.Rounded.Search, "Search this channel", { on.onSeek("") }, over = !past && banner != null)
         }
-        if (past && s.sought == null && tabs.size > 1) Picks(tabs.map { it.title }, s.tab, on.onTab)
-    }) { top ->
-        // The tabs take no more room once they've moved into the header.
-        if (!past || room[0] == 0.dp) room[0] = top
-        val t = s.shown
-        if (s.sought == null) WhenNearEnd(list, t.page.items.size + t.page.shelves.size, on.onMore)
-        LazyColumn(Modifier.fillMaxSize(), if (s.sought != null) rememberLazyListState().also { WhenNearEnd(it, t.page.items.size, on.onMore) } else list, contentPadding = if (s.sought != null) pagePadding(top) else pagePadding(room[0]), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-            if (s.sought == null) {
-                item("who") { Who(channel, s.profile, following, on.onFollow, rings, on.onBell) { reading = true; on.onAbout() } }
+        if (past && !seeking && tabs.size > 1) Picks(tabs.map { it.title }, s.tab, on.onTab)
+    }, if (seeking) finds else list) { top ->
+        val t = s.shown; val now = if (seeking) finds else list; val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+        WhenNearEnd(now, t.page.items.size + t.page.shelves.size, on.onMore)
+        LazyColumn(Modifier.fillMaxSize(), now, contentPadding = if (seeking) pagePadding(top) else PaddingValues(bottom = bottomPadding().calculateBottomPadding()), verticalArrangement = Arrangement.spacedBy(LineGap)) {
+            if (!seeking) {
+                item("who") { Who(channel, s.profile, following, on.onFollow, rings, on.onBell, status, on.open.all?.takeIf { t.page.all().size > 1 }?.let { play -> { play(t.page.all().shuffled()) } }) { reading = true; on.onAbout() } }
                 if (tabs.size > 1) item("tabs") { Picks(tabs.map { it.title }, s.tab, on.onTab) }
                 if (t.page.orders.size > 1) item("orders") { Orders(t.page.orders, on.onOrder) }
             }
             val trouble = s.trouble ?: t.trouble
             when {
                 trouble != null -> item("trouble") { Box(Modifier.fillParentMaxWidth().height(280.dp)) { Problem(trouble, onAgain = on.onAgain) } }
-                s.loading || t.loading && t.page.empty -> item("loading") { Box(Modifier.fillMaxWidth().height(200.dp), Alignment.Center) { LoadingIndicator() } }
-                t.page.empty -> if (s.sought?.isBlank() != true) item("none") { Box(Modifier.fillMaxWidth().height(200.dp), Alignment.Center) { Text(if (s.sought != null) "Nothing found" else "There's nothing here", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
-                else -> { profilePage(t.page, watched, on.open); if (t.loading) item("more") { Box(Modifier.fillMaxWidth().padding(16.dp), Alignment.Center) { LoadingIndicator() } } }
+                s.loading || t.loading && t.page.empty -> item("loading") { Box(Modifier.fillMaxWidth().height(200.dp), Alignment.Center) { Spinner() } }
+                t.page.empty -> if (s.sought?.isBlank() != true) item("none") { Box(Modifier.fillMaxWidth().height(200.dp), Alignment.Center) { Text(if (seeking) "Nothing found" else "There's nothing here", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
+                else -> { profilePage(t.page, watched, on.open); if (t.loading) loadingMore() }
             }
         }
     }
     if (reading) GlassSheet({ reading = false }) { AboutChannel(channel, s.profile, s.about) }
 }
 
+/** Every video on it, once. */
+private fun ProfilePage.all() = (items + shelves.flatMap { it.items }).filter { it.video != null && !it.short && !it.live }.distinctBy { it.video }
+
 /** The banner, the picture and who it is. */
 @Composable
-private fun Who(channel: Channel, p: Profile?, following: Boolean, onFollow: () -> Unit, rings: Boolean, onBell: () -> Unit, onAbout: () -> Unit) = Column(Modifier.fillMaxWidth().padding(horizontal = Edge), Arrangement.spacedBy(16.dp)) {
-    if (p?.banner != null) AsyncImage(p.banner, null, Modifier.fillMaxWidth().aspectRatio(6.2f).clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.surfaceContainerHigh), contentScale = ContentScale.Crop)
-    Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-        Face(channel.title, channel.image, 80.dp)
-        Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(channel.title, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.headlineSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                if (p?.verified == true) Icon(Icons.Rounded.Verified, "Verified", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            p?.handle?.let { Text(it, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-            listOfNotNull(p?.subscribers, p?.videos).joinToString(" · ").takeIf { it.isNotEmpty() }?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+private fun Who(channel: Channel, p: Profile?, following: Boolean, onFollow: () -> Unit, rings: Boolean, onBell: () -> Unit, status: Dp, onShuffle: (() -> Unit)?, onAbout: () -> Unit) = Box(Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
+    if (p?.banner != null) AsyncImage(p.banner, null, Modifier.fillMaxWidth().height(status + 200.dp).melt(0.35f), contentScale = ContentScale.Crop)
+    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = status + if (p?.banner != null) 116.dp else 68.dp), Arrangement.spacedBy(6.dp)) {
+        Face(channel.title, channel.image, 92.dp)
+        Row(Modifier.padding(top = 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            Text(channel.title, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.headlineMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (p?.verified == true) Icon(Icons.Rounded.Verified, "Verified", Modifier.size(22.dp))
+        }
+        listOfNotNull(p?.handle, p?.subscribers, p?.videos).joinToString(" \u00b7 ").takeIf { it.isNotEmpty() }?.let { Small(it) }
+        val words = p?.description?.lineSequence()?.firstOrNull { it.isNotBlank() }
+        if (words != null) Row(Modifier.clip(MaterialTheme.shapes.small).clickable(onClickLabel = "About this channel", onClick = onAbout).padding(vertical = 2.dp)) {
+            Text(words.trim(), Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(" more", style = MaterialTheme.typography.labelLarge)
+        }
+        if (channel.known) Row(Modifier.padding(top = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+            FollowButton(following, height = 48.dp, onClick = onFollow)
+            if (following) RoundButton(if (rings) Icons.Rounded.NotificationsActive else Icons.Rounded.NotificationsNone, if (rings) "Stop telling me about new videos" else "Tell me about new videos", onBell, on = rings)
+            if (onShuffle != null) RoundButton(Icons.Rounded.Shuffle, "Shuffle", onShuffle)
+            if (p?.link != null) RoundButton(Icons.Rounded.Link, "Links", onAbout)
         }
     }
-    val words = p?.description?.lineSequence()?.firstOrNull { it.isNotBlank() }
-    if (words != null || p?.link != null) Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable(onClickLabel = "About this channel", onClick = onAbout), Arrangement.spacedBy(8.dp)) {
-        if (words != null) Row { Text(words.trim(), Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(" more", style = MaterialTheme.typography.labelLarge) }
-        if (p.link != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Rounded.Link, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary); Text(p.link, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-    }
-    if (channel.known) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Follow(following, Modifier.weight(1f), onFollow)
-        if (following) OutlinedIconToggleButton(rings, { onBell() }, Modifier.size(48.dp), colors = IconButtonDefaults.outlinedIconToggleButtonColors(checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer, checkedContentColor = MaterialTheme.colorScheme.onSecondaryContainer)) { Icon(if (rings) Icons.Rounded.NotificationsActive else Icons.Rounded.NotificationsNone, if (rings) "Stop telling me about new videos" else "Tell me about new videos") }
-    }
 }
-
-@Composable
-private fun Follow(following: Boolean, modifier: Modifier, onClick: () -> Unit) = if (following) OutlinedButton(onClick, modifier.height(48.dp)) { Text("Subscribed") } else Button(onClick, modifier.height(48.dp)) { Text("Subscribe") }
 
 @Composable
 private fun Seek(text: String, name: String, onSeek: (String?) -> Unit) {
@@ -267,7 +261,7 @@ private fun Seek(text: String, name: String, onSeek: (String?) -> Unit) {
         placeholder = { Text("Search $name", maxLines = 1, overflow = TextOverflow.Ellipsis) }, leadingIcon = { IconButton({ onSeek(null) }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back to the channel") } },
         trailingIcon = if (typed.isEmpty()) null else { { IconButton({ typed = ""; onSeek(""); field.requestFocus() }) { Icon(Icons.Rounded.Close, "Clear") } } },
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { focus.clearFocus(); onSeek(typed.trim()) }),
-        colors = TextFieldDefaults.colors(focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent, focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh, unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+        colors = TextFieldDefaults.colors(focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent, focusedContainerColor = veil(), unfocusedContainerColor = veil()),
     )
 }
 
@@ -279,7 +273,7 @@ private fun AboutChannel(channel: Channel, p: Profile?, a: ProfileAbout?) = Colu
     if (!a?.links.isNullOrEmpty()) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         a.links.forEach { l ->
             Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable { if (l.url.startsWith("http")) runCatching { links.openUri(l.url) } }.padding(vertical = 8.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
-                Icon(Icons.Rounded.Link, null, tint = MaterialTheme.colorScheme.primary)
+                Icon(Icons.Rounded.Link, null, tint = glowColour())
                 Column { Text(l.title, style = MaterialTheme.typography.titleSmall); Text(l.about, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
         }

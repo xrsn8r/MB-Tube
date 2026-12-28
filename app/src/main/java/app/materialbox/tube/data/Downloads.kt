@@ -1,9 +1,14 @@
 package app.materialbox.tube.data
 
+import androidx.annotation.OptIn
+import androidx.compose.ui.unit.coerceAtLeast
 import app.materialbox.tube.attempt
 import app.materialbox.tube.core.CoreTrouble
 import app.materialbox.tube.player.Stream
 import app.materialbox.tube.player.Streams
+import app.materialbox.tube.player.bytes
+import app.materialbox.tube.player.upTo
+import app.materialbox.tube.player.video
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -13,6 +18,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -21,13 +27,16 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.serializer
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
@@ -38,9 +47,10 @@ data class Download(
     val about: About? = null, val segments: List<Segment>? = null, val durationMs: Long = 0,
     val picture: String? = null, /** Null when the picture has the sound in it. */ val sound: String? = null,
     /** Their addresses are files next to the picture. */ val subtitles: List<Video.Subtitle> = emptyList(),
-    val bytes: Long = 0, val done: Boolean = false, val trouble: String? = null,
+    val bytes: Long = 0, val done: Boolean = false, val trouble: String? = null, val paused: Boolean = false,
 ) {
     val id get() = item.video!!
+    /** On its way, or waiting its turn. */ val going get() = !done && trouble == null && !paused
 }
 
 /**
@@ -82,7 +92,10 @@ class Downloads internal constructor(
         scope.launch { loading?.run { cancel(); join() }; withContext(Dispatchers.IO) { if (find(id) == null) File(folder, id).deleteRecursively() } }
     }
 
-    fun again(id: String) { change(id) { copy(trouble = null) }; start() }
+    fun again(id: String) { change(id) { copy(trouble = null, paused = false) }; start() }
+
+    /** What there is of it stays, and the next one goes on. */
+    fun pause(id: String) { change(id) { copy(paused = true) }; current?.takeIf { it.first == id }?.second?.cancel() }
 
     /** Goes on with what isn't finished, also after the app was closed. */
     fun start() {
@@ -101,7 +114,7 @@ class Downloads internal constructor(
         }
     }
 
-    private fun next() = all.value.lastOrNull { !it.done && it.trouble == null }
+    private fun next() = all.value.lastOrNull { it.going }
     private fun change(id: String, how: Download.() -> Download) = kept.change { l -> l.map { if (it.id == id) it.how() else it } }
 
     private suspend fun load(d: Download) {
