@@ -3,7 +3,7 @@ package app.materialbox.tube.data
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
-import app.materialbox.tube.attempt
+import app.materialbox.common.attempt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job

@@ -1,11 +1,9 @@
 package app.materialbox.tube.ui
 
-import androidx.compose.ui.unit.dp
+import app.materialbox.common.AppShapes
+import app.materialbox.common.pureBlack
+import app.materialbox.common.standardDark
 import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Shapes
-import com.materialkolor.hct.Hct
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.ColorScheme
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -61,65 +59,6 @@ val LocalPureBlack = staticCompositionLocalOf { false }
 @Composable
 internal fun glassTint(): Color = MaterialTheme.colorScheme.run { if (LocalPureBlack.current) surfaceContainerHighest else surfaceContainerHigh }
 
-/**
- * AMOLED variant of a dark scheme: true black behind everything, with cards and controls in the same
- * few steps of grey on every screen (the wallpaper's own are too close to black to see).
- */
-fun ColorScheme.pureBlack(): ColorScheme {
-    val tone = tones()
-    return copy(
-        background = Color.Black,
-        surface = Color.Black,
-        surfaceDim = Color.Black,
-        surfaceContainerLowest = Color.Black,
-        surfaceContainerLow = tone(6.0),
-        surfaceContainer = tone(8.0),
-        surfaceContainerHigh = tone(11.0),
-        surfaceContainerHighest = tone(16.0),
-        surfaceBright = tone(20.0),
-        surfaceVariant = tone(16.0),
-        inverseOnSurface = Color.Black,
-    )
-}
-
-/** Greys with a hint of this scheme's own hue, by lightness (0 to 100). */
-private fun ColorScheme.tones(): (Double) -> Color {
-    val ref = Hct.fromInt(surfaceContainer.toArgb())
-    return { t -> Color(Hct.from(ref.hue, ref.chroma.coerceAtMost(8.0), t).toInt()) }
-}
-
-/**
- * The classic Material dark surfaces (background at tone 6, containers stepping up from there),
- * keeping the wallpaper's tint. Recent Pixel builds hand out near-black dynamic dark backgrounds,
- * which made normal dark look identical to Pure black.
- */
-fun ColorScheme.standardDark(): ColorScheme {
-    val tone = tones()
-    return copy(
-        background = tone(6.0),
-        surface = tone(6.0),
-        surfaceDim = tone(6.0),
-        surfaceContainerLowest = tone(4.0),
-        surfaceContainerLow = tone(10.0),
-        surfaceContainer = tone(12.0),
-        surfaceContainerHigh = tone(17.0),
-        surfaceContainerHighest = tone(22.0),
-        surfaceBright = tone(24.0),
-    )
-}
-
-/**
- * The app's corners (see docs/DESIGN.md): 12 for thumbnails inside a card, 20 for cards and posters,
- * 28 for sheets and dialogs. Buttons, chips and badges are pills (CircleShape).
- */
-private val AppShapes = Shapes(
-    extraSmall = RoundedCornerShape(12.dp),
-    small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(12.dp),
-    large = RoundedCornerShape(20.dp),
-    extraLarge = RoundedCornerShape(28.dp),
-)
-
 /** Our own font: Outfit with rounded corners. */
 val AppFont = FontFamily(
     Font(R.font.mb_round_regular, FontWeight.Normal),
@@ -157,4 +96,3 @@ internal val AppTypography: Typography = Typography().let { base ->
 /** The wallpaper's colours. */
 @Composable
 private fun systemColors(dark: Boolean): ColorScheme = LocalContext.current.let { if (dark) dynamicDarkColorScheme(it) else dynamicLightColorScheme(it) }
-

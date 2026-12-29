@@ -79,6 +79,8 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    // Code all three of my apps use, from MaterialBox's repository (materialbox/common/README.md).
+    for (part in listOf("core", "sync", "updates", "ui", "glass", "android", "pages", "player")) sourceSets["main"].kotlin.directories.add("../materialbox/common/$part")
     sourceSets["main"].jniLibs.directories.add("../smarttube/SharedModules/j2v8/src/main/jniLibs")
     // The stand-in for YouTube's streaming, for the tests here and on a phone.
     for (tests in listOf("test", "androidTest")) sourceSets[tests].run { kotlin.directories.add("src/sharedTest/java"); resources.directories.add("src/sharedTest/resources") }

@@ -100,10 +100,10 @@ import app.materialbox.tube.data.YouTube
 import app.materialbox.tube.player.Glow
 import app.materialbox.tube.player.Picture
 import app.materialbox.tube.player.sizeName
-import app.materialbox.tube.sync.Waiting
+import app.materialbox.common.Waiting
 import app.materialbox.tube.tv.startOver
-import app.materialbox.tube.update.Update
-import app.materialbox.tube.update.UpdateState
+import app.materialbox.common.Update
+import app.materialbox.common.UpdateState
 import app.materialbox.tube.update.Updates
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -120,7 +120,7 @@ fun SettingsScreen(onBack: () -> Unit) {
 }
 
 @Composable
-internal fun Settings(choices: Choices, onChange: (Choices.() -> Choices) -> Unit, c: CoresState, canGoBack: Boolean, update: UpdateState, onBack: () -> Unit, onCheck: () -> Unit, onGoBack: () -> Unit, onRestart: () -> Unit, onCheckApp: () -> Unit, onInstall: (app.materialbox.tube.update.Update) -> Unit, watched: Int = 0, signedIn: Boolean = false, sync: @Composable () -> Unit = {}, syncLine: String = "Off", backup: @Composable () -> Unit = {}, onForget: () -> Unit = {}) { val scroll = rememberScrollState(); KeepLight(); GlassPage({ PageHead("Settings", onBack) }, scroll) { top -> Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(pagePadding(top))) {
+internal fun Settings(choices: Choices, onChange: (Choices.() -> Choices) -> Unit, c: CoresState, canGoBack: Boolean, update: UpdateState, onBack: () -> Unit, onCheck: () -> Unit, onGoBack: () -> Unit, onRestart: () -> Unit, onCheckApp: () -> Unit, onInstall: (app.materialbox.common.Update) -> Unit, watched: Int = 0, signedIn: Boolean = false, sync: @Composable () -> Unit = {}, syncLine: String = "Off", backup: @Composable () -> Unit = {}, onForget: () -> Unit = {}) { val scroll = rememberScrollState(); KeepLight(); GlassPage({ PageHead("Settings", onBack) }, scroll) { top -> Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(pagePadding(top))) {
         Plainer(choices.titles || choices.pictures) { on -> onChange { copy(titles = on, pictures = on) } }
         Section("Watching", listOf(
             Group("Picture size", Icons.Rounded.HighQuality, "${sizeName(choices.quality)} on Wi-Fi, ${sizeName(choices.mobile)} on mobile data") {

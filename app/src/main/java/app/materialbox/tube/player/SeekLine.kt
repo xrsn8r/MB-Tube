@@ -59,7 +59,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.coerceAtMost
 import androidx.compose.ui.unit.dp
-import app.materialbox.tube.attempt
+import app.materialbox.common.attempt
 import app.materialbox.tube.data.Chapter
 import app.materialbox.tube.data.Previews
 import app.materialbox.tube.ui.LocalDarkTheme

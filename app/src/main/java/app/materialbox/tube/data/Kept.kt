@@ -1,5 +1,6 @@
 package app.materialbox.tube.data
 
+import app.materialbox.common.writeWhole
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -28,11 +29,4 @@ class Kept<T>(private val file: File, private val form: KSerializer<T>, empty: T
             runCatching { file.writeWhole(json.encodeToString(form, now.value).toByteArray()) }
         }
     }
-}
-
-/** Written next to it first, so a crash can't leave half a file. */
-internal fun File.writeWhole(bytes: ByteArray) {
-    val part = File("$path.part")
-    part.writeBytes(bytes)
-    if (!part.renameTo(this)) { writeBytes(bytes); part.delete() }
 }

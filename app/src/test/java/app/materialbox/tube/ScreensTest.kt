@@ -90,10 +90,9 @@ import app.materialbox.tube.ui.SearchState
 import app.materialbox.tube.ui.Settings
 import app.materialbox.tube.ui.TubeTheme
 import app.materialbox.tube.ui.clock
-import app.materialbox.tube.update.UpdateState
+import app.materialbox.common.UpdateState
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -161,7 +160,7 @@ class ScreensTest {
         show("pill") { val haze = dev.chrisbanes.haze.rememberHazeState(); Box(Modifier.fillMaxWidth().aspectRatio(16f / 9)) {
             Column(Modifier.fillMaxSize().hazeSource(haze)) { listOf(0xFFE8B04A, 0xFFF5F1E6, 0xFF3E7CB1, 0xFFB23A48, 0xFF4F772D, 0xFFF2C14E).forEach { c -> androidx.compose.foundation.layout.Row(Modifier.weight(1f).fillMaxWidth()) { repeat(8) { n -> Box(Modifier.weight(1f).fillMaxSize().background(Color(c).copy(alpha = if (n % 2 == 0) 1f else 0.4f))) } } } }
             app.materialbox.tube.player.Pill("2\u00d7 speed", true, haze, Modifier.align(androidx.compose.ui.Alignment.TopCenter).padding(top = 12.dp))
-            app.materialbox.tube.player.FeedbackBubble(app.materialbox.tube.player.GestureFeedback(androidx.compose.material.icons.Icons.Rounded.BrightnessMedium, "60%", 0.6f), haze, Modifier.align(androidx.compose.ui.Alignment.Center))
+            app.materialbox.common.FeedbackBubble(app.materialbox.common.GestureFeedback(androidx.compose.material.icons.Icons.Rounded.BrightnessMedium, "60%", 0.6f), Modifier.background(Color.Black), Modifier.align(androidx.compose.ui.Alignment.Center))
         } }
         rule.onNodeWithText("2\u00d7 speed").assertIsDisplayed(); rule.onNodeWithText("60%").assertIsDisplayed()
     }

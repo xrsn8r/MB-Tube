@@ -38,11 +38,11 @@ import app.materialbox.tube.data.Accounts
 import app.materialbox.tube.data.Code
 import app.materialbox.tube.data.YouTube
 import app.materialbox.tube.data.ago
-import app.materialbox.tube.attempt
-import app.materialbox.tube.sync.Profile
-import app.materialbox.tube.sync.SignInCode
-import app.materialbox.tube.sync.SyncState
-import app.materialbox.tube.sync.Waiting
+import app.materialbox.common.attempt
+import app.materialbox.common.Profile
+import app.materialbox.common.SignInCode
+import app.materialbox.common.SyncState
+import app.materialbox.common.Waiting
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.filter

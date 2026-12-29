@@ -27,7 +27,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.BlendMode
@@ -36,13 +35,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -247,32 +243,6 @@ private const val PAUSED_SAMPLE_MS = 2_000L
 private const val GLIDE_MS = 40L
 /** After a pause it goes on gliding, rather than catching up at once. */
 private const val LONGEST_STEP_MS = 100L
-
-/** While [active], keeps the content laid out at [width] x [height] and scales it to fit the space. */
-@Composable
-internal fun Modifier.scaledInsteadOfResized(active: Boolean, width: Dp, height: Dp): Modifier {
-    val density = LocalDensity.current
-    val frozenW = with(density) { width.roundToPx() }
-    val frozenH = with(density) { height.roundToPx() }
-    return layout { measurable, constraints ->
-        val w = constraints.maxWidth
-        val h = constraints.maxHeight
-        if (!active || frozenW <= 0 || frozenH <= 0) {
-            val placeable = measurable.measure(Constraints.fixed(w, h))
-            layout(w, h) { placeable.place(0, 0) }
-        } else {
-            val placeable = measurable.measure(Constraints.fixed(frozenW, frozenH))
-            val scale = minOf(w.toFloat() / frozenW, h.toFloat() / frozenH)
-            layout(w, h) {
-                placeable.placeWithLayer(((w - frozenW * scale) / 2f).toInt(), ((h - frozenH * scale) / 2f).toInt()) {
-                    transformOrigin = TransformOrigin(0f, 0f)
-                    scaleX = scale
-                    scaleY = scale
-                }
-            }
-        }
-    }
-}
 
 /**
  * Lets the screen slow to the video's own frame rate instead of refreshing at up to 120 Hz.

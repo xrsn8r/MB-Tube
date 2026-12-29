@@ -13,7 +13,7 @@ import androidx.media3.common.Player
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
-import app.materialbox.tube.attempt
+import app.materialbox.common.attempt
 import app.materialbox.tube.data.Item
 import app.materialbox.tube.data.ShortsFeed
 import app.materialbox.tube.data.trouble

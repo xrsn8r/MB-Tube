@@ -2,6 +2,16 @@
 
 package app.materialbox.tube.player
 
+import app.materialbox.tube.ui.clock
+import app.materialbox.common.COMMIT_FRACTION
+import app.materialbox.common.DragAxis
+import app.materialbox.common.DragHolder
+import app.materialbox.common.FLING_VELOCITY
+import app.materialbox.common.axisLockedDrag
+import app.materialbox.common.excludeFromBackGesture
+import app.materialbox.common.levelDrag
+import app.materialbox.common.playerTaps
+import app.materialbox.common.sideZoneWidthPx
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.hapticfeedback.HapticFeedback
@@ -24,7 +34,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
@@ -174,7 +183,7 @@ internal fun Modifier.fullscreenDrag(playing: Playing, motion: PlayerMotion, ui:
         },
         onDrag = { axis, _, total ->
             when (axis) {
-                DragAxis.HORIZONTAL -> ui.feedback = drag.seekFeedback(playing, total.x / wPx)
+                DragAxis.HORIZONTAL -> ui.feedback = drag.seekFeedback(total.x / wPx, playing.state.value.lengthMs, ::clock)
                 DragAxis.VERTICAL -> if (drag.down) {
                     val c = (total.y / (hPx * 0.6f)).coerceIn(0f, 1f)
                     motion.scope.launch { motion.collapse.snapTo(c) }
@@ -225,7 +234,7 @@ internal fun Modifier.watchDrag(playing: Playing, motion: PlayerMotion, ui: Play
             else true.also { drag.down = total.y > 0 }
         },
         onDrag = { axis, _, total ->
-            if (axis == DragAxis.HORIZONTAL) ui.feedback = drag.seekFeedback(playing, total.x / wPx)
+            if (axis == DragAxis.HORIZONTAL) ui.feedback = drag.seekFeedback(total.x / wPx, playing.state.value.lengthMs, ::clock)
             else if (drag.down) {
                 // Down: shrink towards the mini-player with the finger.
                 ui.controlsVisible = false
@@ -255,3 +264,8 @@ internal fun Modifier.watchDrag(playing: Playing, motion: PlayerMotion, ui: Play
         leave = { start, axis -> axis == DragAxis.HORIZONTAL && ui.controlsVisible && start.y > hPx - barPx },
     )
 }
+
+/** Less for the way into fullscreen: the picture is at the top, with little room above it. */
+internal val FLING_UP_VELOCITY = 500.dp
+/** A slow swipe up counts from here. */
+internal val UP_DISTANCE = 56.dp

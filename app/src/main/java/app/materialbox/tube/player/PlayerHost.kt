@@ -1,5 +1,7 @@
 package app.materialbox.tube.player
 
+import app.materialbox.common.FeedbackBubble
+import app.materialbox.common.scaledInsteadOfResized
 import android.os.Build
 import android.view.TextureView
 import androidx.activity.ComponentActivity
@@ -72,7 +74,7 @@ import app.materialbox.tube.ui.PageLight
 import app.materialbox.tube.ui.Problem
 import app.materialbox.tube.ui.barTint
 import app.materialbox.tube.ui.lit
-import app.materialbox.tube.ui.rememberPowerSave
+import app.materialbox.common.rememberPowerSave
 import app.materialbox.tube.ui.share
 import app.materialbox.tube.ui.videos
 import coil3.compose.AsyncImage
@@ -238,7 +240,7 @@ private fun OpenVideo(playing: Playing, prefs: Prefs, subscriptions: Subscriptio
                     SkipButton(s.segment.takeIf { !ui.sliding }, motion.full, haze, playing::skip, playing::keep, corner)
                     val coming = s.next; val left = s.countdown
                     if (motion.full && coming != null && left != null) NextCard(coming, left, playing::next, playing::stay, corner.width(340.dp))
-                    ui.feedback?.let { FeedbackBubble(it, haze, Modifier.align(Alignment.Center)) }
+                    ui.feedback?.let { FeedbackBubble(it, Modifier.glass(haze, MaterialTheme.shapes.large), Modifier.align(Alignment.Center)) }
                     Pill(if (ui.fast) "2× speed" else ui.toast, ui.fast, haze, Modifier.align(Alignment.TopCenter).padding(top = if (motion.full) 40.dp else 12.dp))
                 }
             }

@@ -2,7 +2,7 @@ package app.materialbox.tube.data
 
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.items
-import app.materialbox.tube.attempt
+import app.materialbox.common.attempt
 import app.materialbox.tube.core.Core
 import app.materialbox.tube.core.CoreTrouble
 import app.materialbox.tube.ui.channels

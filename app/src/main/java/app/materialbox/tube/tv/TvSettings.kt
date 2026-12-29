@@ -60,8 +60,8 @@ import app.materialbox.tube.player.sizeName
 import app.materialbox.tube.ui.LocalAppContainer
 import app.materialbox.tube.ui.SyncSettings
 import app.materialbox.tube.ui.You
-import app.materialbox.tube.update.Update
-import app.materialbox.tube.update.UpdateState
+import app.materialbox.common.Update
+import app.materialbox.common.UpdateState
 
 private enum class Kind(val title: String, val icon: ImageVector) {
     PICTURE("Picture size", Icons.Rounded.HighQuality), PLAYBACK("Playback", Icons.Rounded.PlayCircle), SPONSORS("SponsorBlock", Icons.Rounded.ContentCut), TITLES("Titles and pictures", Icons.Rounded.AutoFixHigh),

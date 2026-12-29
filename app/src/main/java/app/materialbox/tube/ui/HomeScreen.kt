@@ -32,7 +32,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.materialbox.tube.AppContainer
-import app.materialbox.tube.attempt
+import app.materialbox.common.attempt
 import app.materialbox.tube.data.ForYou
 import app.materialbox.tube.data.GroupPages
 import app.materialbox.tube.data.Item

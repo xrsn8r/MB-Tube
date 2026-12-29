@@ -1,5 +1,8 @@
 package app.materialbox.tube.update
 
+import app.materialbox.common.Releases
+import app.materialbox.common.Update
+import app.materialbox.common.UpdateState
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -9,7 +12,7 @@ import android.provider.Settings
 import androidx.core.content.IntentCompat
 import androidx.core.net.toUri
 import app.materialbox.tube.BuildConfig
-import app.materialbox.tube.attempt
+import app.materialbox.common.attempt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,7 +29,7 @@ class Updates(private val context: Context, http: OkHttpClient, private val scop
     private val _state = MutableStateFlow<UpdateState>(UpdateState.Idle)
     val state: StateFlow<UpdateState> = _state
     private var lastCheck = 0L
-    private val releases = Releases(http, ".apk", BuildConfig.VERSION_NAME)
+    private val releases = Releases(BuildConfig.REPO, http, ".apk", BuildConfig.VERSION_NAME)
 
     /** When the app comes to the front, at most every half hour. Debug builds never update. */
     fun appOpened() {

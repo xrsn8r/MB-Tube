@@ -36,7 +36,6 @@ import coil3.SingletonImageLoader
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
 import java.io.File
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -102,6 +101,3 @@ class AppContainer(private val app: Application) {
 
     init { scope.launch { accounts.me.map { it?.name to it?.about }.distinctUntilChanged().drop(1).collect { subscriptions.changed() } } }
 }
-
-/** runCatching that lets a cancelled coroutine end. */
-inline fun <T> attempt(block: () -> T): Result<T> = runCatching(block).onFailure { if (it is CancellationException) throw it }

@@ -24,7 +24,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import app.materialbox.tube.attempt
+import app.materialbox.common.attempt
 import app.materialbox.tube.data.Save
 import app.materialbox.tube.data.trouble
 import app.materialbox.tube.ui.GlassSheet

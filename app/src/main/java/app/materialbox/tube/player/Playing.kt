@@ -36,7 +36,7 @@ import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.session.MediaSession
 import app.materialbox.tube.MainActivity
-import app.materialbox.tube.attempt
+import app.materialbox.common.attempt
 import app.materialbox.tube.core.CoreTrouble
 import app.materialbox.tube.data.About
 import app.materialbox.tube.data.Comments
@@ -55,7 +55,7 @@ import app.materialbox.tube.data.short
 import app.materialbox.tube.data.trouble
 import app.materialbox.tube.tv.TvActivity
 import app.materialbox.tube.tv.isTv
-import app.materialbox.tube.update.Update
+import app.materialbox.common.Update
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.CoroutineScope

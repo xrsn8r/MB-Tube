@@ -2,7 +2,7 @@ package app.materialbox.tube.data
 
 import androidx.annotation.OptIn
 import androidx.compose.ui.unit.coerceAtLeast
-import app.materialbox.tube.attempt
+import app.materialbox.common.attempt
 import app.materialbox.tube.core.CoreTrouble
 import app.materialbox.tube.player.Stream
 import app.materialbox.tube.player.Streams

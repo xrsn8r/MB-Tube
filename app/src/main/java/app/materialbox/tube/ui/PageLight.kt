@@ -1,5 +1,6 @@
 package app.materialbox.tube.ui
 
+import app.materialbox.common.LocalPageShown
 import android.content.Context
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -26,7 +27,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
-import app.materialbox.tube.attempt
+import app.materialbox.common.attempt
 import coil3.SingletonImageLoader
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
@@ -81,9 +82,6 @@ class PageLight {
 
 /** The light of the page this is on. */
 internal val LocalPageLight = staticCompositionLocalOf<PageLight?> { null }
-
-/** Whether the page this is on is the one that's open, or on its way in. */
-internal val LocalPageShown = staticCompositionLocalOf { true }
 
 /** Keeps [light] on the colour of its picture. */
 @Composable

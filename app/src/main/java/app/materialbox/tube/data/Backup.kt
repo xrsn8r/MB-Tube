@@ -2,7 +2,7 @@ package app.materialbox.tube.data
 
 import androidx.compose.foundation.layout.add
 import app.materialbox.tube.AppContainer
-import app.materialbox.tube.update.Update
+import app.materialbox.common.Update
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json

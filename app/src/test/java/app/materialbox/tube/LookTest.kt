@@ -1,5 +1,6 @@
 package app.materialbox.tube
 
+import app.materialbox.common.pureBlack
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -31,7 +32,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.materialbox.tube.core.CoresState
-import app.materialbox.tube.update.UpdateState
+import app.materialbox.common.UpdateState
 import app.materialbox.tube.data.*
 import app.materialbox.tube.player.MiniBar
 import app.materialbox.tube.player.PlayState

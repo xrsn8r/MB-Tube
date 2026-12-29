@@ -44,7 +44,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -81,7 +80,7 @@ import app.materialbox.tube.ui.bottomPadding
 import app.materialbox.tube.ui.name
 import app.materialbox.tube.ui.number
 import app.materialbox.tube.ui.part
-import app.materialbox.tube.ui.rememberPowerSave
+import app.materialbox.common.rememberPowerSave
 import app.materialbox.tube.ui.veil
 import app.materialbox.tube.ui.videoLines
 import app.materialbox.tube.ui.videos

@@ -68,7 +68,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
-import app.materialbox.tube.attempt
+import app.materialbox.common.attempt
 import app.materialbox.tube.data.Channel
 import app.materialbox.tube.data.Group
 import app.materialbox.tube.data.Item

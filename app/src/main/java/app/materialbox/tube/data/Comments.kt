@@ -1,6 +1,6 @@
 package app.materialbox.tube.data
 
-import app.materialbox.tube.attempt
+import app.materialbox.common.attempt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow

@@ -67,7 +67,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import app.materialbox.tube.attempt
+import app.materialbox.common.attempt
 import app.materialbox.tube.data.Channel
 import app.materialbox.tube.data.Item
 import app.materialbox.tube.data.Subscriptions
@@ -83,7 +83,7 @@ import app.materialbox.tube.ui.PageLight
 import app.materialbox.tube.ui.Search
 import app.materialbox.tube.ui.Topic
 import app.materialbox.tube.ui.You
-import app.materialbox.tube.update.UpdateState
+import app.materialbox.common.UpdateState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 

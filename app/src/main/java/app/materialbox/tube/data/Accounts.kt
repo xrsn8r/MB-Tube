@@ -1,6 +1,6 @@
 package app.materialbox.tube.data
 
-import app.materialbox.tube.attempt
+import app.materialbox.common.attempt
 import app.materialbox.tube.core.CoreTrouble
 import java.io.File
 import kotlinx.coroutines.CoroutineScope

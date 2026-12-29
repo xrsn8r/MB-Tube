@@ -1,5 +1,6 @@
 package app.materialbox.tube.ui
 
+import app.materialbox.common.rememberPowerSave
 import androidx.compose.foundation.gestures.ScrollableState
 import android.os.Build
 import androidx.compose.animation.core.animateFloatAsState

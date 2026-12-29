@@ -1,0 +1,24 @@
+# MB Tube's own startup and browsing paths, compiled ahead of time on install (the libraries
+# ship their own rules). Profileinstaller applies these on sideloaded installs too.
+HSPLapp/materialbox/tube/MainActivity;->**(**)**
+HSPLapp/materialbox/tube/TubeApp;->**(**)**
+HSPLapp/materialbox/tube/AppContainer;->**(**)**
+HSPLapp/materialbox/tube/data/**;->**(**)**
+HSPLapp/materialbox/tube/player/**;->**(**)**
+HSPLapp/materialbox/tube/ui/**;->**(**)**
+HSPLapp/materialbox/tube/sync/**;->**(**)**
+HSPLapp/materialbox/tube/core/**;->**(**)**
+HSPLapp/materialbox/tube/tv/**;->**(**)**
+HSPLapp/materialbox/tube/update/**;->**(**)**
+HSPLapp/materialbox/common/**;->**(**)**
+Lapp/materialbox/tube/MainActivity;
+Lapp/materialbox/tube/TubeApp;
+Lapp/materialbox/tube/AppContainer;
+Lapp/materialbox/tube/data/**;
+Lapp/materialbox/tube/player/**;
+Lapp/materialbox/tube/ui/**;
+Lapp/materialbox/tube/sync/**;
+Lapp/materialbox/tube/core/**;
+Lapp/materialbox/tube/tv/**;
+Lapp/materialbox/tube/update/**;
+Lapp/materialbox/common/**;
