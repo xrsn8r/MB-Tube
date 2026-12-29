@@ -1,0 +1,42 @@
+name: Startup times
+
+on:
+  push:
+    branches: [claude/startup]
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Allow the emulator to use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+
+      - name: Get the released apps
+        run: |
+          mkdir -p shots
+          curl -sSfL -o box.apk https://github.com/xrsn8r/MaterialBox/releases/download/v2.2.0/MaterialBox-2.2.0.apk
+          curl -sSfL -o music.apk https://github.com/xrsn8r/MaterialBox-Music/releases/download/v2.1.0/MaterialBox-Music-2.1.0.apk
+          curl -sSfL -o tube.apk https://github.com/xrsn8r/MB-Tube/releases/download/v0.15.0/MB-Tube-0.15.0.apk
+
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swangle_indirect -no-snapshot -noaudio -no-boot-anim
+          script: bash scripts/startup-times.sh box=app.materialbox=box.apk music=app.materialbox.music=music.apk tube=app.materialbox.tube=tube.apk
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: shots
+          path: shots
