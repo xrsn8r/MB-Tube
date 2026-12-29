@@ -102,7 +102,8 @@ class TvTest {
 
     private fun press(key: Key, times: Int = 1) = repeat(times) { if (key == Key.Back) rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() } else rule.onNode(isFocused()).performKeyInput { pressKey(key) }; rule.mainClock.advanceTimeBy(300); rule.waitForIdle() }
     private fun wait(text: String) = rule.waitUntilAtLeastOneExists(hasText(text), 8_000)
-    private fun until(what: String, how: () -> Boolean) = rule.waitUntil(what, 8_000) { how() }
+    /** After other test classes in the same process nothing tells the screen what changed, unless it's asked to look. */
+    private fun until(what: String, how: () -> Boolean) = rule.waitUntil(what, 8_000) { androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications(); how() }
     private fun focused() = rule.onAllNodes(isFocused()).fetchSemanticsNodes()
     private fun focusIsOn(name: String) = until("focus on $name") { rule.onAllNodes(isFocused().and(hasText(name, substring = true).or(hasContentDescription(name)))).fetchSemanticsNodes().isNotEmpty() }
     private fun shoot(name: String) { rule.mainClock.advanceTimeBy(1_000); rule.waitForIdle(); System.getenv("MB_SHOTS")?.let { d -> File(d, "tube-$name.png").outputStream().use { o -> rule.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 90, o) } } }

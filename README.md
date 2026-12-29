@@ -41,6 +41,7 @@ An app update is still needed when the player itself has to change, or when Smar
 - `core/`: the package. `Entry.kt` is the only thing the app calls, with JSON in and out, so the two share no code.
 - `smarttube/`: SmartTube's own code, as submodules. Nothing in it is changed.
 - `smarttube-build/`: how it's built here.
+- `materialbox/`: MaterialBox's repository, as a submodule. Only the code in its [common](https://github.com/xrsn8r/MaterialBox/tree/main/common) folder is used, which all three apps share.
 - `app/`: the app. `core/CoreStore.kt` decides which core to use, `player/Playing.kt` is the one player, `player/PlayerHost.kt` shows it over the app, `sync/` keeps devices the same, and `tv/` is the app on a TV.
 
 Clone with `git clone --recurse-submodules`. How to release: [RELEASING.md](RELEASING.md).
