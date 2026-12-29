@@ -11,20 +11,39 @@ jobs:
   measure:
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { repo: MaterialBox, package: app.materialbox, old: MaterialBox/releases/download/v2.2.0/MaterialBox-2.2.0.apk }
+          - { repo: MaterialBox-Music, package: app.materialbox.music, old: MaterialBox-Music/releases/download/v2.1.0/MaterialBox-Music-2.1.0.apk }
+          - { repo: MB-Tube, package: app.materialbox.tube, old: MB-Tube/releases/download/v0.15.0/MB-Tube-0.15.0.apk }
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          repository: xrsn8r/${{ matrix.repo }}
+          ref: claude/common
+          submodules: true
+          path: app
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Build it
+        working-directory: app
+        run: |
+          ./gradlew :app:assembleRelease -q
+          ls -la app/build/outputs/apk/release
+          cp "$(ls app/build/outputs/apk/release/*.apk | grep -vE 'arm64|armeabi' | head -1)" ../new.apk
+          mkdir -p ../shots; curl -sSfL -o ../old.apk https://github.com/xrsn8r/${{ matrix.old }}
 
       - name: Allow the emulator to use KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
-
-      - name: Get the released apps
-        run: |
-          mkdir -p shots
-          curl -sSfL -o box.apk https://github.com/xrsn8r/MaterialBox/releases/download/v2.2.0/MaterialBox-2.2.0.apk
-          curl -sSfL -o music.apk https://github.com/xrsn8r/MaterialBox-Music/releases/download/v2.1.0/MaterialBox-Music-2.1.0.apk
-          curl -sSfL -o tube.apk https://github.com/xrsn8r/MB-Tube/releases/download/v0.15.0/MB-Tube-0.15.0.apk
 
       - uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -33,10 +52,10 @@ jobs:
           target: google_apis
           disable-animations: true
           emulator-options: -no-window -gpu swangle_indirect -no-snapshot -noaudio -no-boot-anim
-          script: bash scripts/startup-times.sh box=app.materialbox=box.apk music=app.materialbox.music=music.apk tube=app.materialbox.tube=tube.apk
+          script: bash scripts/startup-times.sh ${{ matrix.package }} old.apk new.apk
 
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: shots
+          name: shots-${{ matrix.repo }}
           path: shots
